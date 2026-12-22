@@ -10,7 +10,7 @@ export default function SharedAnnotationEmpty() {
           此页面用于展示他人分享的段落批注。
         </p>
         <p className="text-xs text-[var(--text-secondary)]">
-          需要包含批注参数的链接才能查看。你可以从任意段落点击分享按钮生成链接。
+          请用完整的共享链接打开。批注随链接传递，不会自动存入你的书斋。
         </p>
         <Link
           href="/chapters/01-xiaoyao-you"

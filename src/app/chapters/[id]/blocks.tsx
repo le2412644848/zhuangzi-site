@@ -3,9 +3,13 @@ import { locateQuoteInOriginal, passageBlocks, type PassageQuote } from "@/compo
 import { concepts as conceptsData } from "@/data/concepts";
 import quotesData from "@/data/quotes.json";
 import { type Chapter, getAdjacentChapters } from "@/lib/chapters";
-import { getKaojuByChapter, getKaojuFangByChapter } from "@/lib/kaoju";
+import { getPassageKaojuFangMap, getPassageKaojuMap } from "@/lib/kaoju";
+import { chapterParallels } from "@/lib/parallels";
 import { canonicalUrl, CONTENT_LAST_MODIFIED, SITE_URL } from "@/lib/site";
 import { internalHref, jsonLdString, renderStatic } from "@/lib/static-html";
+
+import { SceneLink } from "../illustrations";
+import { EditionBar, InquiryLink } from "./EditionBar";
 
 export const chapterBlocksSrc = (id: string) => `/chapters/${id}/blocks.json`;
 
@@ -44,7 +48,7 @@ export function chapterJsonLd(chapter: Chapter): string {
                 // 并通过 isPartOf 挂到根布局声明的 Book 上，形成整书结构。
                 "@type": ["Chapter", "Article"],
                 "@id": `${chapterUrl}#chapter`,
-                headline: chapter.title,
+                headline: `${chapter.title} · 选段精读`,
                 name: chapter.title,
                 description: chapter.summary,
                 inLanguage: "zh-Hans",
@@ -53,10 +57,6 @@ export function chapterJsonLd(chapter: Chapter): string {
                 datePublished: CONTENT_LAST_MODIFIED,
                 dateModified: CONTENT_LAST_MODIFIED,
                 position: chapter.order,
-                wordCount: chapter.passages.reduce(
-                  (n, p) => n + p.original.length,
-                  0
-                ),
                 author: { "@type": "Person", name: "庄周", alternateName: "庄子" },
                 publisher: { "@id": `${SITE_URL}/#organization` },
                 mainEntityOfPage: { "@type": "WebPage", "@id": chapterUrl },
@@ -148,39 +148,32 @@ function ToolbarSprite() {
 /** 章节页全部静态块（纯静态；站内链接为普通 <a>，由 StaticBlock 委托 SPA 导航） */
 export function chapterBlocks(chapter: Chapter): Record<string, string> {
   const { prev, next } = getAdjacentChapters(chapter.id);
-  const kaoju = getKaojuByChapter(chapter.id);
-  const kaojuCount = kaoju.length;
-  const fangKaojuCount = getKaojuFangByChapter(chapter.id).length;
+  const kaoju = getPassageKaojuMap(chapter.id);
+  const kaojuCount = Object.values(kaoju).flat().length;
+  const fangKaojuCount = Object.values(getPassageKaojuFangMap(chapter.id)).flat().length;
   const allConcepts = chapterConceptIds(chapter);
   const passageCount = chapter.passages.length;
   const quotesByPassage = quotesByPassageOf(chapter);
+  const parallels = chapterParallels(chapter.id);
 
   const blocks: Record<string, string> = {
     head: renderStatic(
       <>
         <ToolbarSprite />
-        <div className="mb-12">
-          <div className="flex items-center gap-2 mb-4">
-            <a href={internalHref("/chapters")} className="text-xs text-[var(--text-muted)] hover:text-[var(--text-accent)] transition-colors">
-              ← 篇章
-            </a>
-            <span className="text-[10px] text-[var(--text-muted)]">/</span>
-            <span className="tag text-[10px]">{chapter.category}</span>
+        <header className="reader-heading">
+          <div className="reader-title">
+            <div><span>{chapter.category}</span>第{chapter.order}篇</div>
+            <h1>{chapter.title}</h1>
           </div>
+          <SceneLink chapter={chapter} />
 
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-[0.04em] text-[var(--text-accent)] mb-3">
-            {chapter.title}
-          </h1>
-
-          <p className="text-sm text-[var(--text-secondary)] leading-relaxed max-w-xl">
+          <p className="text-base text-[var(--text-secondary)] leading-[1.9]">
             {chapter.summary}
           </p>
 
-          <div className="flex items-center gap-3 mt-4 text-xs text-[var(--text-muted)]">
-            <span>{chapter.category} · 第{chapter.order}篇</span>
-            <span className="opacity-30">|</span>
-            <span>{passageCount} 节</span>
-            {kaojuCount > 0 && (
+          <div className="reader-stats flex items-center flex-wrap gap-2 mt-4 text-xs text-[var(--text-muted)]">
+            <span>精读选段 {passageCount} 节</span>
+            {kaojuCount + fangKaojuCount > 0 && (
               <>
                 <span className="opacity-30">|</span>
                 <span>{kaojuCount} 条注 · {fangKaojuCount} 条训诂</span>
@@ -193,20 +186,21 @@ export function chapterBlocks(chapter: Chapter): Record<string, string> {
               </>
             )}
           </div>
-        </div>
+        </header>
+
+        <EditionBar id={chapter.id} />
+        <InquiryLink id={chapter.id} />
 
         {/* 题解 */}
-        <div className="card p-6 sm:p-8 mb-14">
-          <h2 className="text-base font-semibold text-[var(--text-accent)] tracking-[0.06em] mb-4">
-            题解
-          </h2>
-          <div className="text-sm text-[var(--text-primary)] leading-[1.85] space-y-3 reading-prose">
+        <details className="reader-intro">
+          <summary>题解与关联概念</summary>
+          <div className="space-y-3 reading-prose">
             {chapter.intro ? (
               <>
                 <p>{chapter.intro}</p>
                 <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
                   <span className="inline-block w-3 h-px bg-[var(--border-light)]" />
-                  <span>题解出自陈鼓应《庄子今注今译》</span>
+                  <span>旧录题解 · 原标陈鼓应《庄子今注今译》，版本及页码待核</span>
                 </div>
               </>
             ) : (
@@ -246,7 +240,7 @@ export function chapterBlocks(chapter: Chapter): Record<string, string> {
               )}
             </div>
           )}
-        </div>
+        </details>
       </>
     ),
     nav: renderStatic(
@@ -287,8 +281,20 @@ export function chapterBlocks(chapter: Chapter): Record<string, string> {
       </>
     );
   }
-  for (const passage of chapter.passages) {
-    Object.assign(blocks, passageBlocks({ passage, kaoju, quotes: quotesByPassage.get(passage.id) }));
+  for (const [i, passage] of chapter.passages.entries()) {
+    const links = parallels.get(passage.id);
+    blocks[`${passage.id}-n`] = renderStatic(
+      <>
+        <span>第{i + 1}节</span>
+        {links && <span className="no-print">全本</span>}
+        {links?.map(({ href, label, phrase }) => (
+          <a key={href} href={href} className="study-parallel no-print" aria-label={label} title={phrase}>
+            {label.replace("全本第", "")} ↗
+          </a>
+        ))}
+      </>
+    );
+    Object.assign(blocks, passageBlocks({ passage, kaoju: kaoju[passage.id] ?? [], quotes: quotesByPassage.get(passage.id) }));
   }
   return blocks;
 }

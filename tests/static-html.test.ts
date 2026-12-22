@@ -125,12 +125,39 @@ describe("静态块输出与 React 渲染逐字节一致", () => {
     for (const c of compared) expect(c.ours).toBe(c.react);
   });
 
+  it("全本 691 段和两种读本的篇章目录", async () => {
+    const { chaptersMeta } = await import("@/data/chapters/metadata");
+    const { textBlocks } = await import("@/app/chapters/[id]/text/blocks");
+    const { chapterListBlocks } = await import("@/app/chapters/list-blocks");
+    compared.length = 0;
+    for (const ch of chaptersMeta) {
+      const blocks = textBlocks(ch);
+      expect(blocks[`${ch.id}-t1`]).toContain("data-source-text");
+    }
+    expect(chapterListBlocks().body).toContain("/chapters/20-shanmu/text/");
+    expect(compared.length).toBe(691 + 33 + 1);
+    for (const c of compared) expect(c.ours).toBe(c.react);
+  });
+
   it("全部概念页", async () => {
     const { concepts } = await import("@/data/concepts");
     const { conceptBlocks } = await import("@/app/concepts/[id]/blocks");
     compared.length = 0;
     for (const c of concepts) expect(conceptBlocks(c).body).toContain("<h1");
     expect(compared.length).toBe(concepts.length);
+    for (const c of compared) expect(c.ours).toBe(c.react);
+  });
+
+  it("问读正文与折叠答语均可从静态块无损重建", async () => {
+    const { inquiryBlocks } = await import("@/app/reading-routes/[id]/blocks");
+    const { inquiries } = await import("@/lib/inquiries");
+    compared.length = 0;
+    for (const q of inquiries) {
+      const { story, reply } = inquiryBlocks(q);
+      expect(story).toContain(`#passage-${q.passageId}`);
+      expect(reply).toContain(`#passage-${q.passageId}`);
+    }
+    expect(compared.length).toBe(inquiries.length * 2);
     for (const c of compared) expect(c.ours).toBe(c.react);
   });
 });

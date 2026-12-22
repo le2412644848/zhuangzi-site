@@ -64,6 +64,9 @@
 /*.svg
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/ink/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /*.woff2
   Cache-Control: public, max-age=604800, stale-while-revalidate=31536000
 
@@ -82,6 +85,11 @@
 # 页面正文静态块必须与同一次构建的 RSC 载荷配套，不能有「一小时旧窗口」：
 # 每次都向服务器校验（未变时是 304，无正文）。与 HTML / RSC 载荷的默认策略一致。
 /*/blocks.json
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+
+# 字音与词位也跟随正文。新版 SW 初次取笺时不能把 HTTP 缓存中的旧表存进新缓存。
+/*/slips.json
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 

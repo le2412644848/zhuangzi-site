@@ -1,0 +1,226 @@
+.site-header {
+  height: var(--nav-height);
+  color: var(--book-ink);
+  transition: box-shadow 250ms;
+}
+
+/* 把模糊层放在伪元素上，避免改变命令台、遮罩等 fixed 元素的包含块。 */
+.site-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-strong) 60%, transparent);
+  background: color-mix(in srgb, var(--bg-primary) 92%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.site-header.is-scrolled { box-shadow: var(--shadow-md); }
+.reading-progress { top: var(--nav-height); }
+
+.site-nav, .site-brand, .site-link, .site-tools, .site-search {
+  display: flex;
+  align-items: center;
+}
+
+.site-nav {
+  width: min(90%, 82rem);
+  height: 100%;
+  margin: auto;
+  justify-content: space-between;
+  white-space: nowrap;
+  font-family: var(--font-classical);
+}
+
+.site-brand {
+  min-height: 44px;
+  font-size: 1.65rem;
+  letter-spacing: .1em;
+  font-weight: 700;
+}
+
+.site-brand::before {
+  content: "";
+  width: 2.35rem;
+  height: 2.35rem;
+  margin-right: .65rem;
+  background: url("/ink/seal.webp") center / contain no-repeat;
+}
+
+.site-brand span {
+  margin-left: .85rem;
+  padding-left: 1rem;
+  border-left: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: .9rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: .19em;
+}
+
+.site-links {
+  align-items: center;
+  gap: clamp(1.1rem, 2.45vw, 2.85rem);
+}
+
+.site-link {
+  position: relative;
+  gap: .35rem;
+  min-width: 44px;
+  justify-content: center;
+  height: var(--nav-height);
+  font-size: 1rem;
+  letter-spacing: .055em;
+  font-weight: 500;
+  transition: color 180ms;
+}
+
+.site-link:is(:hover, [aria-current], [aria-expanded="true"], [data-active="true"]) {
+  color: var(--seal);
+}
+
+.site-link:is([aria-current], [data-active="true"])::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 15% 0;
+  height: 2px;
+  width: 1.65rem;
+  margin: auto;
+  background: currentColor;
+  border-radius: 50% 15% 45% 10%;
+}
+
+.site-tools { gap: .35rem; }
+.site-tools > button, .site-tools > div > button {
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: var(--book-ink);
+  font-size: 1.075rem;
+  transition: background 180ms, color 180ms;
+}
+.site-tools [role="radio"] { min-height: 44px; }
+
+.site-tools > button:hover, .site-tools > div > button:hover, .site-tools [aria-pressed="true"] {
+  color: var(--seal);
+  background-color: var(--hover-bg);
+}
+
+.tools-divider {
+  height: 1.1rem;
+  width: 1px;
+  margin-inline: .4rem;
+  background: var(--border-strong);
+}
+
+.mobile-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  font-family: var(--font-classical);
+}
+
+.mobile-group > p {
+  grid-column: 1 / -1;
+  padding-block: .35rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.mobile-group a {
+  min-height: 44px;
+  padding-inline: .5rem;
+  display: flex;
+  align-items: center;
+}
+
+/* 在窄版阅读区把悬浮入口收进菜单，避免遮住正文、旁批和手记。 */
+.mobile-reading-tools { display: none; }
+@media (width < 1024px) {
+  body:has(.chapter-content-container, .question-scroll, .chapter-catalog, .inquiry-shelf.illustrated, .reading-journal, .bookroom, .research, .concept-leaf, .today-leaf) :is(.chat-fab:not([role="dialog"]), .back-to-top) {
+    display: none;
+  }
+  body:has(.chapter-content-container, .question-scroll, .chapter-catalog, .inquiry-shelf.illustrated) .mobile-reading-tools {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-inline: .5rem;
+    color: var(--text-accent);
+    border-bottom: 1px solid var(--border-strong);
+  }
+  .mobile-reading-tools > * { display: flex; align-items: center; min-height: 44px; }
+}
+@media (1024px <= width < 1200px) {
+  body:has(.chapter-content-container, .question-scroll) :is(.chat-fab:not([role="dialog"]), .back-to-top) {
+    right: .3rem;
+  }
+}
+
+@media (max-width: 1240px) {
+  .site-nav { width: 94%; }
+  .site-links { gap: 1.65vw; }
+  .site-tools { gap: 0; }
+}
+
+@media (max-width: 1110px) and (min-width: 1024px), (max-width: 540px) {
+  .site-brand span, .tools-divider { display: none; }
+}
+
+@media (max-width: 540px) {
+  .site-brand { font-size: 1.35rem; }
+  .site-brand::before { width: 1.95rem; height: 1.95rem; margin-right: .4rem; }
+}
+
+@media (max-width: 360px) {
+  .site-brand { font-size: 1.18rem; }
+  .site-brand::before { width: 1.65rem; height: 1.65rem; margin-right: .28rem; }
+  .mobile-group { grid-template-columns: repeat(2, 1fr); }
+  .site-tools > div > div:last-child:not(.fixed) { right: -.75rem; }
+}
+
+.site-footer {
+  margin-top: auto;
+  padding-block: 2.8rem 2rem;
+  background: linear-gradient(to right, transparent, var(--border-strong) 12% 88%, transparent)
+    top / 100% 1px no-repeat var(--bg-secondary);
+  font-size: .83rem;
+  line-height: 1.9;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.site-footer > * { width: min(90%, 68rem); margin-inline: auto; }
+.site-footer nav {
+  display: grid;
+  grid-template-columns: 1.3fr repeat(4, 1fr);
+  gap: 1.6rem 1rem;
+}
+.site-footer nav > div + div { border-left: 1px solid var(--border-color); }
+.site-footer .site-brand { justify-content: center; margin-bottom: .6rem; }
+.site-footer nav a:not(.site-brand) { display: block; padding: .12rem; }
+.site-footer :is(.site-brand, strong) { color: var(--book-ink); }
+.site-footer a:is(:hover, :focus-visible) { color: var(--seal); }
+.site-footer strong { display: block; margin-bottom: .5rem; letter-spacing: .12em; }
+.footer-credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .5rem 1.2rem;
+  margin-top: 2rem;
+  border-top: 1px solid var(--border-strong);
+  padding-top: 1.25rem;
+  font-size: .78rem;
+}
+.footer-credit p:first-child { margin-right: auto; }
+.footer-credit span { border: 1px solid currentColor; color: var(--seal); border-radius: 2px; padding: .05rem .18rem; }
+.footer-credit kbd { padding: .1rem .3rem; background: var(--bg-card); border: 1px solid var(--border-color); }
+@media (max-width: 900px) {
+  .site-footer nav { grid-template-columns: repeat(4, 1fr); }
+  .site-footer nav > div:first-child, .footer-credit p:first-child { grid-column: 1 / -1; flex-basis: 100%; }
+  .site-footer nav > div + div { border-left: none; }
+}
+@media (max-width: 640px) {
+  .site-footer nav { grid-template-columns: repeat(2, 1fr); }
+  .site-footer nav a:not(.site-brand) { padding-block: .4rem; }
+}

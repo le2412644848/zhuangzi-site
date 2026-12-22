@@ -6,10 +6,12 @@
  */
 import "server-only";
 
+import { chapters } from "@/data/chapters";
 import kaojuData from "@/data/kaoju.json";
 import kaojuFangData from "@/data/kaoju_fang.json";
 import passageKaojuData from "@/data/passage_kaoju.json";
 import passageKaojuFangData from "@/data/passage_kaoju_fang.json";
+import { scopeKaoju } from "@/lib/kaoju-scope.mjs";
 import type { KaojuEntry, KaojuMap, PassageKaojuMap } from "@/lib/kaoju-utils";
 
 export type { KaojuCitation, KaojuEntry, KaojuMap, PassageKaojuMap } from "@/lib/kaoju-utils";
@@ -27,21 +29,21 @@ export function getKaojuFangByChapter(chapterId: string): KaojuEntry[] {
   return (kaojuFangData as KaojuMap)[key] ?? [];
 }
 
-/** 取某个 passage 的段落级考据（陈鼓应注，覆盖全部段落） */
+/** 只提供经过段落筛选的候选注。 */
 export function getPassageKaoju(chapterId: string, passageId: string): KaojuEntry[] {
-  const key = chapterId.split("-")[0] ?? chapterId;
-  const byPassage = (passageKaojuData as PassageKaojuMap)[key];
-  return byPassage?.[passageId] ?? [];
+  return getPassageKaojuMap(chapterId)[passageId] ?? [];
 }
 
 /** 取整篇的 passage→考据 映射（陈鼓应版） */
 export function getPassageKaojuMap(chapterId: string): Record<string, KaojuEntry[]> {
   const key = chapterId.split("-")[0] ?? chapterId;
-  return (passageKaojuData as PassageKaojuMap)[key] ?? {};
+  const passages = chapters.find((ch) => ch.id === chapterId)?.passages ?? [];
+  return scopeKaoju(passages, getKaojuByChapter(chapterId), (passageKaojuData as PassageKaojuMap)[key] ?? {});
 }
 
 /** 取整篇的 passage→考据 映射（方勇版） */
 export function getPassageKaojuFangMap(chapterId: string): Record<string, KaojuEntry[]> {
   const key = chapterId.split("-")[0] ?? chapterId;
-  return (passageKaojuFangData as PassageKaojuMap)[key] ?? {};
+  const passages = chapters.find((ch) => ch.id === chapterId)?.passages ?? [];
+  return scopeKaoju(passages, getKaojuFangByChapter(chapterId), (passageKaojuFangData as PassageKaojuMap)[key] ?? {});
 }

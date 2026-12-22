@@ -15,6 +15,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { AMBIGUOUS_EXCLUDED,SIMP_MAP, TRAD_MAP } from "@/data/trad-map";
+import { inquiries } from "@/lib/inquiries";
+import { landscapeIds, landscapes } from "@/lib/landscapes";
+import { traditionalDisplay } from "@/lib/script-display";
 
 describe("简繁映射表", () => {
   it("非空且规模合理", () => {
@@ -39,6 +42,37 @@ describe("简繁映射表", () => {
     expect(TRAD_MAP["于"]).toBeUndefined();
     expect(Object.values(TRAD_MAP)).not.toContain("韆");
     expect(Object.values(TRAD_MAP)).not.toContain("麵");
+  });
+
+  it("问读题签用今文写法，精读仍不猜改后、于、里等原字", () => {
+    expect(inquiries.map((q) => traditionalDisplay(`${q.name}：${q.title}`, true))).toEqual([
+      "莊周夢蝶：夢醒以後，誰在說夢？",
+      "濠梁之辯：子非魚，安知魚之樂？",
+      "相忘於江湖：相濡以沫，不如相忘嗎？",
+      "鼓盆而歌：妻子去世，莊子何以歌？",
+      "有用與無用：人應該有用，還是無用？",
+    ]);
+    expect(traditionalDisplay("一只雁，却只叫了一声", true)).toBe("一隻雁，卻只叫了一聲");
+    expect(traditionalDisplay("后、于、与、无，几千里也")).toBe("后、于、与、无，几千里也");
+  });
+
+  it("试译中的里程、几案、人名和风声不按日常用法改字", () => {
+    expect(traditionalDisplay("北海里有条鱼，几千里，九万里。", true)).toBe("北海裡有條魚，幾千里，九萬里。");
+    expect(traditionalDisplay("子游看他倚几，听了几句。于、喁；前头唱『于』。", true))
+      .toBe("子游看他倚几，聽了幾句。于、喁；前頭唱『于』。");
+    expect(traditionalDisplay("堪坏、几蘧、于于。用心若镜。", true)).toBe("堪坏、几蘧、于于。用心若鏡。");
+  });
+
+  it("四时画名和书斋卷目采用繁体题签，不改一般语境的游、鉴", () => {
+    expect(landscapeIds.map((id) => {
+      const { author, title } = landscapes[id];
+      return traditionalDisplay(`${author}《${title}》`);
+    })).toEqual([
+      "傳展子虔《遊春圖》", "傳屈鼎《夏山圖》", "趙孟頫《鵲華秋色圖》",
+      "王詵《漁村小雪圖》", "夏珪《溪山清遠圖》",
+    ]);
+    expect(traditionalDisplay("思想年鉴 · 研读印谱 · 最近浏览")).toBe("思想年鑑 · 研讀印譜 · 最近瀏覽");
+    expect(traditionalDisplay("游、鉴")).toBe("游、鉴");
   });
 
   it("没有恒等映射（简繁同形的字无需入表）", () => {

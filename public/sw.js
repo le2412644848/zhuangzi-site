@@ -8,6 +8,7 @@
 //   其余字体 / 图片           → Cache-First（文件名不带哈希，随版本号失效）
 //   **/blocks.json           → Network-First（页面正文静态块，必须与 RSC 载荷同版本；
 //                              慢网超时 / 离线回退缓存）
+//   **/slips.json            → Cache-First（词笺和拼音按篇、随构建换版）
 //   其余 *.json              → Stale-While-Revalidate
 //   RSC 载荷（*.txt）         → Network-First，离线回退缓存（客户端导航离线可用）
 //   HTML 导航                → Network-First（慢网超时回退缓存）+ 离线页
@@ -332,6 +333,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  if (url.pathname.endsWith("/slips.json")) {
+    event.respondWith(cacheFirst(event, CACHE_JSON));
+    return;
+  }
+
   // 3b) 其余 JSON 数据（/data/**、/daily-translations.json、搜索索引）→ Stale-While-Revalidate
   if (url.pathname.endsWith(".json")) {
     event.respondWith(staleWhileRevalidate(event, CACHE_JSON));
@@ -350,7 +356,59 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-// 允许页面主动要求新 SW 立即接管（配合前端「有新版本」提示）
+// 站内跳转只请求 RSC 与 blocks.json，断网刷新却需要 HTML。仅补已打开的静态读页，
+// 不把目录预取当成阅读，不请求任何带 query、片段或用户数据的地址。
+const readingPage = /^\/(?:chapters\/\d{2}-[a-z-]+(?:\/text)?|reading-routes\/[a-z-]+|concepts\/[a-z-]+|report|bookmarks)\/$/;
+const researchPage = /^\/(?:search|desk|concordance|heatmap|reading-path)\/$/;
+const warming = new Set();
+
+function readingAssetCache(src) {
+  if (typeof src !== "string" || /[?#\\]/.test(src)) return;
+  if (/^\/_next\/static\/chunks\/[\w.-]+\.(js|css)$/.test(src) || HASHED_FONT.test(src)) return CACHE_IMMUTABLE;
+  if (src === "/favicon.ico") return CACHE_STATIC;
+  if (/^\/ink\/(?:(?:chapters\/)?[\w-]+\.avif|(?:paper|seal|bamboo|pine|plum)\.webp)$/.test(src)) return CACHE_STATIC;
+  if (src === "/data/search-index.json") return CACHE_JSON;
+}
+
+async function warmReading(path, loaded) {
+  if (warming.has(path)) return;
+  warming.add(path);
+  try {
+    const assets = new Set(Array.isArray(loaded) ? loaded.slice(0, 80) : []);
+    const page = new Request(self.location.origin + path, { priority: "low", redirect: "error" });
+    if (!await matchIn(CACHE_PAGES, page.url)) {
+      const response = await fetch(page);
+      if (!isCacheable(page, response) || !/^text\/html\b/i.test(response.headers.get("content-type") || "")) return;
+      const html = await response.clone().text();
+      await putSafely(CACHE_PAGES, page.url, page, response);
+      for (const [tag, src] of html.matchAll(/<(?:script|link|img)\b[^>]*?\s(?:src|href)="(\/[^"]+)"[^>]*>/gi)) {
+        if (!/\bnomodule\b/i.test(tag)) assets.add(src.startsWith("/favicon.ico?") ? "/favicon.ico" : src);
+      }
+    }
+    // 首次直达只拿 HTML，换词、切读本时路由器却会请求本页的 RSC。只补存实际打开的页面。
+    const payload = researchPage.test(path) ? `${path}index.txt` : null;
+    if (payload) assets.add(payload);
+    await Promise.allSettled([...assets].map(async (src) => {
+      const cache = payload && src === payload ? CACHE_RSC : readingAssetCache(src);
+      if (!cache) return;
+      const request = new Request(self.location.origin + src, {
+        priority: "low", redirect: "error", cache: cache === CACHE_RSC ? "no-cache" : "force-cache",
+      });
+      if (await matchIn(cache, request.url)) return;
+      const res = await fetch(request);
+      if (!res.headers.get("content-type")?.includes("text/html")) await putSafely(cache, request.url, request, res);
+    }));
+  } catch {
+    // 断网或配额不足不影响已打开的原文。
+  } finally {
+    warming.delete(path);
+  }
+}
+
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
+  if (event.data?.type === "CACHE_READING" && typeof event.data.path === "string" &&
+      (readingPage.test(event.data.path) || researchPage.test(event.data.path))) {
+    event.waitUntil(warmReading(event.data.path, event.data.loaded));
+  }
 });

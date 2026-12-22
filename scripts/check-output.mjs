@@ -42,7 +42,7 @@ const files = walk(OUT);
 const pages = files.filter((f) => f.endsWith("index.html"));
 
 // ── 1 & 2：canonical 与 title ──
-const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || "https://zhuangzi-site.pages.dev";
+const SITE = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://zhuangzi-site.pages.dev").replace(/\/+$/, "");
 const HOME_CANONICAL = `${SITE}/`;
 
 let genericTitle = 0;
@@ -94,7 +94,7 @@ if (!existsSync(sitemapPath)) {
   }
   // sitemap 不应收录 noindex 页面（Search Console 会报「已提交但被排除」）
   const shouldNotBeListed = locs.filter((u) =>
-    /\/(search|bookmarks|annotations|report|cards|reading-path)\/$/.test(u)
+    /\/(search|bookmarks|annotations|report|cards|reading-path|desk)\/$/.test(u)
   );
   if (shouldNotBeListed.length) {
     note(`sitemap 收录了 noindex 页面: ${shouldNotBeListed.join(", ")}`);
@@ -193,10 +193,27 @@ const resolves = (path) => {
 };
 const brokenLinks = new Map();
 const brokenAnchors = new Set();
+const originals = new Map();
+const citations = [];
+const textKey = (s) => s.replace(/…+|\.{3,}/g, "\0").replace(/[\p{P}\s]/gu, "");
 let missingOg = 0;
 for (const file of pages) {
   const html = readFileSync(file, "utf8");
   const route = "/" + relative(OUT, dirname(file)).replace(/\\/g, "/");
+  // 先按段隔开，只取实际可读的原文，不能误中相邻段、译注、异文或 RSC 载荷。
+  if (route.startsWith("/chapters/")) {
+    const sections = html.split(/ id="(passage-[a-z0-9-]+)"/);
+    for (let i = 1; i < sections.length; i += 2) {
+      const target = `${route}#${sections[i]}`;
+      const original = /<p class="original-text\b[^"]*">([\s\S]*?)<\/p>/.exec(sections[i + 1])?.[1];
+      if (!original || originals.has(target)) note(`原文缺失或段号重复：${target}`);
+      else originals.set(target, textKey(original.replace(/<[^>]*>/g, "")));
+    }
+  }
+  for (const [, href] of html.matchAll(/<a\b[^>]*?\shref="(\/chapters\/[^"#]*#passage-[^"]*)"/g)) {
+    const url = new URL(href.replaceAll("&amp;", "&"), SITE);
+    citations.push({ route, target: url.pathname.replace(/\/$/, "") + url.hash, find: url.searchParams.get("find") });
+  }
   // 只看真实 DOM 属性（RSC 载荷里的 href 是 \" 转义过的，不会被这条正则匹配）
   for (const m of html.matchAll(/<(?:a|link|script|img)\b[^>]*?\s(?:href|src)="(\/[^"#?]*)/g)) {
     const target = m[1];
@@ -225,8 +242,28 @@ for (const file of pages) {
     }
   }
 }
+// 随文笺按需加载，跨篇引句不在 HTML 的 <a> 中，也要对回导出后的原文。
+for (const file of files.filter((f) => f.endsWith("slips.json"))) {
+  const { entries } = JSON.parse(readFileSync(file, "utf8"));
+  for (const [pid, words] of Object.entries(entries)) {
+    for (const { compare, start } of words) {
+      if (!compare?.href) continue;
+      const url = new URL(compare.href, SITE);
+      const find = url.searchParams.get("find");
+      if (find !== compare.display) note(`随文笺回指不符：${pid} 位置 ${start} → ${compare.href}`);
+      citations.push({ route: `${pid} 位置 ${start}`, target: url.pathname.replace(/\/$/, "") + url.hash, find });
+    }
+  }
+}
 for (const [target, route] of brokenLinks) note(`站内断链 ${target}（首见于 ${route}）`);
 for (const a of brokenAnchors) note(`页内锚点无目标 ${a}`);
+for (const { route, target, find } of citations) {
+  const original = originals.get(target);
+  if (!original) note(`跨页段落无目标：${route} → ${target}`);
+  else if (find !== null && (!textKey(find) || !original.includes(textKey(find)))) {
+    note(`引句不在目标原文中：${route} → ${target}「${find}」`);
+  }
+}
 
 // ── 10：Cloudflare Pages 配置文件的硬限制 ──
 const headersPath = join(OUT, "_headers");
@@ -313,8 +350,9 @@ for (const file of files.filter((f) => f.endsWith(".html"))) {
   const firstScript = html.indexOf("<script");
   if (firstScript >= 0 && meta.index > firstScript) note(`${route}: CSP <meta> 出现在脚本之后，对之前的脚本不生效`);
   const policy = meta[1];
-  if (!policy.startsWith("script-src 'self'")) note(`${route}: CSP <meta> 不是 script-src 策略`);
-  if (/unsafe-inline|unsafe-eval|unsafe-hashes|\*/.test(policy)) note(`${route}: CSP <meta> 含宽松来源`);
+  if (!/^script-src 'self'(?: 'sha256-[A-Za-z0-9+/]{43}=')*$/.test(policy)) {
+    note(`${route}: CSP <meta> 只可包含 script-src 'self' 与本页脚本 hash`);
+  }
   const declared = new Set([...policy.matchAll(/'(sha256-[A-Za-z0-9+/=]+)'/g)].map((m) => m[1]));
   const actual = executableInlineHashes(html);
   const missing = [...actual].filter((h) => !declared.has(h));
@@ -351,6 +389,7 @@ console.log(`缺少 canonical      ${missingCanonical}`);
 console.log(`使用默认标题        ${genericTitle}   (历史基线: 15)`);
 console.log(`站内断链            ${brokenLinks.size}`);
 console.log(`页内锚点无目标      ${brokenAnchors.size}`);
+console.log(`跨页段落链接        ${citations.length} 条 / ${citations.filter((c) => c.find !== null).length} 条带引句`);
 console.log(`CSP 脚本 hash       ${cspPages} 页 / ${cspHashTotal} 个`);
 if (sliceWarning) console.log(sliceWarning);
 console.log(`分享图缺失          ${missingOg}`);

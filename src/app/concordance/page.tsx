@@ -1,39 +1,36 @@
-import type { Metadata } from "next";
+import "./words.css";
 
-import { chaptersMeta } from "@/data/chapters/metadata";
+import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import CollectionHeading from "@/components/CollectionHeading";
+import ResearchNav from "@/components/ResearchNav";
 import { breadcrumbJsonLd } from "@/lib/breadcrumb-jsonld";
 import { concordanceWords } from "@/lib/concordance-data";
 import { buildPageMetadata } from "@/lib/site";
 
-import ConcordanceBrowser from "./ConcordanceBrowser";
+import ConcordanceBrowser, { WordList } from "./ConcordanceBrowser";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "词语索引",
   description:
-    "《庄子》全文词语索引（concordance），按字词检索其在三十三篇中的全部用例与上下文，供文本细读与训诂考证使用。",
+    "分查《庄子》全本和选段精读的字词出现次数、段落数、篇数与上下文，可输入任意字词。",
   path: "/concordance",
 });
 
-const chapters = chaptersMeta.map((m) => ({ id: m.id, title: m.title }));
-
 export default function ConcordancePage() {
+  const words = { full: concordanceWords("full"), study: concordanceWords("study") };
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+    <div className="research word-leaf" data-inquiry-copy="">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd("词语索引", "/concordance") }}
       />
-      {/* Header */}
-      <div className="text-center mb-10">
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-[0.04em] text-[var(--text-primary)] mb-3">
-          词语索引
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          {concordanceWords.length} 个词 · 全文检索分布
-        </p>
-        <div className="ink-divider" />
-      </div>
-      <ConcordanceBrowser words={concordanceWords} chapters={chapters} />
+      <CollectionHeading title="词语索引" subtitle="一字在何篇，一语见几回？点词查用例，或自选字词。" art="bamboo" />
+      <ResearchNav current="concordance" />
+      <Suspense fallback={<WordList rows={words.full.slice(0, 20)} scope="full" />}>
+        <ConcordanceBrowser words={words} />
+      </Suspense>
     </div>
   );
 }

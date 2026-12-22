@@ -30,8 +30,8 @@ export function canonicalUrl(path = "/"): string {
   return `${SITE_URL}${clean}`;
 }
 
-/** 内容最后一次实质性更新的日期（静态典藏，不应每次构建都变成「今天」） */
-export const CONTENT_LAST_MODIFIED = "2026-02-01";
+/** 内容最后一次实质性更新的 UTC 日期，与站点地图和产物校验一致，不随构建变化。 */
+export const CONTENT_LAST_MODIFIED = "2026-12-21";
 
 export const OG_IMAGE = {
   url: `${SITE_URL}/og-image.png`,
@@ -42,18 +42,19 @@ export const OG_IMAGE = {
 /**
  * 每页独立 OG 图（TODO 3.2）：构建期由 scripts/gen-og-images.mjs
  * 批量生成 /og/chapters/<id>.png 与 /og/concepts/<id>.png；
- * 其他路由回退到默认 og-image.png。
+ * 问读用带水墨画的 JPEG，其他路由回退到默认 og-image.png。
  */
 export function ogImageFor(path: string): {
   url: string;
   width: number;
   height: number;
 } {
-  const m = path.match(/^\/(chapters|concepts)\/([\w-]+)/);
+  const m = path.match(/^\/(chapters|concepts|reading-routes)\/([\w-]+)/);
   if (m) {
     const kind = m[1];
     const id = m[2];
-    return { ...OG_IMAGE, url: `${SITE_URL}/og/${kind}/${id}.png` };
+    const ext = kind === "reading-routes" ? "jpg" : "png";
+    return { ...OG_IMAGE, url: `${SITE_URL}/og/${kind}/${id}.${ext}` };
   }
   return OG_IMAGE;
 }
@@ -73,6 +74,7 @@ export function buildPageMetadata(opts: {
 }) {
   const { title, description, path, index = true, type = "website" } = opts;
   const url = canonicalUrl(path);
+  const image = ogImageFor(path);
   return {
     title,
     description,
@@ -85,13 +87,13 @@ export function buildPageMetadata(opts: {
       type,
       locale: "zh_CN",
       siteName: SITE_NAME,
-      images: [{ ...OG_IMAGE, alt: title }],
+      images: [{ ...image, alt: title }],
     },
     twitter: {
       card: "summary_large_image" as const,
       title: `${title} — ${SITE_NAME}`,
       description,
-      images: [OG_IMAGE.url],
+      images: [image.url],
     },
   };
 }

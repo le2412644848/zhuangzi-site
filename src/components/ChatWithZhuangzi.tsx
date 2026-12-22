@@ -111,13 +111,9 @@ export default function ChatWithZhuangzi({
   // 监听划词提问全局事件
   useEffect(() => {
     const handleAskSelection = (e: Event) => {
-      const customEvent = e as CustomEvent<{ text: string; chapterTitle: string }>;
-      if (customEvent.detail?.text) {
-        const { text, chapterTitle } = customEvent.detail;
-        const q = chapterTitle
-          ? `请结合《庄子·${chapterTitle}》的语境，为我深入解读这句原文的微言大义：「${text}」`
-          : `请结合《庄子》的语境，为我深入解读这句原文的微言大义：「${text}」`;
-        setInput(q);
+      const question = (e as CustomEvent<{ question: string }>).detail?.question;
+      if (question) {
+        setInput(question);
         setOpen(true);
         requestAnimationFrame(() => {
           inputRef.current?.focus();

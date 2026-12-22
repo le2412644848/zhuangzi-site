@@ -8,9 +8,28 @@
 export const READING_SETTINGS_KEY = "readingSettings";
 export const JIAZHU_MODE_KEY = "zhuangzi-jiazhu-mode";
 
+/** 横竖排互换时整篇高度会骤变，保留读者眼前的段落，而不是旧滚动距离。 */
+export function toggleVerticalMode() {
+  const passage = document.querySelector("[data-current-passage]");
+  const area = passage?.closest(".vertical-content")?.getBoundingClientRect();
+  const vertical = document.documentElement.classList.toggle("vertical-mode");
+  if (passage && area && area.top < window.innerHeight * .35 && area.bottom > 0) {
+    const align = () => passage.scrollIntoView({ behavior: "instant", block: "start", inline: "start" });
+    align();
+    // 切回横排后，离屏段落按新高度排版，下一帧再校正一次。
+    if (!vertical) requestAnimationFrame(align);
+  }
+  try {
+    localStorage.setItem("verticalMode", String(vertical));
+  } catch {
+    // 隐私模式下仅本次生效。
+  }
+  return vertical;
+}
+
 /** 设置值 → CSS 长度（localStorage 存符号值，:root 变量存可用的 CSS 值） */
 export const READING_CSS_VALUE_MAP: Record<string, Record<string, string>> = {
-  fontSize: { sm: "0.875rem", base: "1rem", lg: "1.125rem", xl: "1.25rem" },
+  fontSize: { sm: "1rem", base: "var(--reading-default-size)", lg: "1.375rem", xl: "1.5rem" },
   lineHeight: { "1.6": "1.6", "1.9": "1.9", "2.2": "2.2", "2.5": "2.5" },
   readingWidth: { narrow: "36rem", normal: "48rem", wide: "56rem" },
 };
@@ -47,5 +66,5 @@ export function buildInlineReadingPrefsScript(): string {
     lineHeights
   )}.indexOf(s.lineHeight)>-1)r.style.setProperty('--reading-lineHeight',s.lineHeight);if(localStorage.getItem(${JSON.stringify(
     JIAZHU_MODE_KEY
-  )})==='jiazhu')r.classList.add('jiazhu-mode');}catch(e){}})()`;
+  )})==='jiazhu')r.classList.add('jiazhu-mode');if(localStorage.getItem('verticalMode')==='true')r.classList.add('vertical-mode');}catch(e){}})()`;
 }

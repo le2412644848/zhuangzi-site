@@ -1,26 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+
+import { toggleVerticalMode } from "@/lib/reading-prefs";
 
 export default function VerticalModeToggle() {
-  const [vertical, setVertical] = useState(false);
-
-  useEffect(() => {
-    const stored = localStorage.getItem("verticalMode");
-    if (stored === "true") {
-      // 挂载后读 localStorage（hydration-safe：SSR 无法访问 localStorage）
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setVertical(true);
-      document.documentElement.classList.add("vertical-mode");
-    }
-  }, []);
-
-  const toggle = () => {
-    const next = !vertical;
-    setVertical(next);
-    document.documentElement.classList.toggle("vertical-mode", next);
-    localStorage.setItem("verticalMode", next ? "true" : "false");
-  };
+  const [vertical, setVertical] = useState(() => document.documentElement.classList.contains("vertical-mode"));
 
   const label = vertical
     ? "古籍竖排模式（已开启，点击切换横排）"
@@ -28,7 +13,7 @@ export default function VerticalModeToggle() {
 
   return (
     <button
-      onClick={toggle}
+      onClick={() => setVertical(toggleVerticalMode())}
       aria-pressed={vertical}
       aria-label={label}
       title={label}

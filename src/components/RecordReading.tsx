@@ -1,102 +1,169 @@
 "use client";
 
-import { useCallback,useEffect, useRef } from "react";
+import { useEffect, useReducer, useState } from "react";
 
-import { subscribeCurrentPassage } from "@/lib/passage-dom";
-import { restoreProgress,saveProgress } from "@/lib/reading-progress";
-
-import { recordReading } from "./ReadingHistory";
-
-/** 已按 #锚点对齐过的「篇章 + 锚点」 */
-let anchoredFor = "";
+import { lookingUp, replacePassageAnchor, setCurrentPassage, subscribeCurrentPassage } from "@/lib/passage-dom";
+import { getProgress, recordReading, saveProgress } from "@/lib/reading-progress";
 
 interface Props {
   chapterId: string;
   chapterTitle: string;
+  full?: boolean;
 }
 
-/**
- * 阅读进度记录（章节级历史 + 段落级续读）。
- *
- * 像素级滚动恢复一直存在，但 restoreProgress 的「段落锚点优先」分支
- * 从未生效 —— 旧实现的 currentPassageId 是可选 prop，而章节页从不传，
- * saveProgress 存进去的 passageId 恒为空串。现在订阅 passage-dom 的共用
- * IntersectionObserver 跟踪当前可见段落（与 ChapterTOC 的 scroll spy 是同一个），
- * 无需页面传 prop；刷新/重进页面时恢复到段落锚点而非像素位置。
- */
-export default function RecordReading({ chapterId, chapterTitle }: Props) {
-  const restored = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const passageRef = useRef("");
-
-  // 跟踪当前视口内的段落 id（写入 passageRef 供滚动保存使用；与目录共用同一个观察器）
-  useEffect(
-    () =>
-      subscribeCurrentPassage((el) => {
-        passageRef.current = el.id.replace(/^passage-/, "");
-      }),
-    []
-  );
-
-  // Restore scroll position on first mount
+export default function RecordReading({ chapterId, chapterTitle, full = false }: Props) {
+  const [adopt, setAdopt] = useState<(() => void) | null>(null);
+  const [error, setError] = useState(false);
+  const [jump, revisit] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    if (restored.current) return;
-    restored.current = true;
-
-    recordReading(chapterId, chapterTitle);
-
-    // 地址带 #passage-… 锚点（搜索结果、名句、复制的段落链接）时锚点优先，不恢复上次进度。
-    // 浏览器的原生锚点滚动发生在 content-visibility:auto 的段落按估算高度占位时，
-    // 前面的段落渲染出真实高度后目标会被推走（实测齐物论第 6 节偏出 3000px）——
-    // 布局稳定后重新对齐，连做两帧。
-    // 同一个锚点只在首次到达时对齐；之后回到本页（后退等）仍按上次阅读进度恢复。
-    let target: HTMLElement | null = null;
-    const mark = chapterId + window.location.hash;
-    if (window.location.hash && anchoredFor !== mark) {
-      anchoredFor = mark;
-      try {
-        target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
-      } catch {
-        /* 非法 hash：忽略 */
-      }
-    }
-    let raf2 = 0;
-    const raf = requestAnimationFrame(() => {
-      if (!target) {
-        restoreProgress(chapterId);
+    const reader = document.querySelector(".vertical-content");
+    const edition = document.querySelector<HTMLAnchorElement>('.edition-notes a[href*="?find="]');
+    const point = history.state?.editionReturn;
+    const url = new URL(location.href);
+    const returning = edition && point?.url === url.href;
+    const saved = jump || returning ? null : getProgress(chapterId, full);
+    const hash = url.hash.slice(1);
+    const target = document.getElementById(hash || `passage-${saved?.passageId ?? ""}`);
+    let lookup = !!target && lookingUp(url);
+    let find = url.searchParams.get("find");
+    let ready = !target && !jump && !returning;
+    let active = "";
+    let moved = false;
+    let live = true;
+    let timer: number | undefined;
+    const save = () => {
+      if (!moved || !active || lookup) return;
+      moved = false;
+      // 看篇首题画、版本说明时，屏底露出的首段或上次查阅的段落都不是续读点。
+      if (reader && reader.getBoundingClientRect().top > window.innerHeight * .35) return;
+      if (returning && history.state?.editionReturn) history.replaceState({ ...history.state, editionReturn: null }, "");
+      saveProgress(chapterId, chapterTitle, active);
+    };
+    const handleScroll = () => {
+      // 换读本时新页可能已滚动到引句，旧页的 effect 却还没清理。
+      if (!ready || lookup || !reader?.isConnected || location.pathname !== url.pathname) return;
+      moved = true;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(save, 350);
+    };
+    const unsubscribe = subscribeCurrentPassage((el) => {
+      if (!reader?.contains(el)) return;
+      active = el.id.slice(8);
+      if (location.hash === `#${el.id}`) handleScroll();
+    });
+    const clearMark = () => CSS.highlights?.delete("source-match");
+    const continueHere = () => {
+      if (!active || !saveProgress(chapterId, chapterTitle, active)) {
+        setError(true);
         return;
       }
-      target?.scrollIntoView({ behavior: "instant", block: "start" });
-      raf2 = requestAnimationFrame(() => target?.scrollIntoView({ behavior: "instant", block: "start" }));
+      lookup = false;
+      find = null;
+      replacePassageAnchor(`passage-${active}`, true);
+      setAdopt(null);
+      setError(false);
+    };
+    const onHashChange = () => {
+      clearMark();
+      const passage = document.getElementById(location.hash.slice(1));
+      if (passage?.id.startsWith("passage-")) setCurrentPassage(passage);
+    };
+    const rememberEdition = (event: MouseEvent) => {
+      if (!edition || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      moved = false;
+      if (edition.href === location.href) return;
+      const editionReturn = { url: location.href, top: edition.getBoundingClientRect().top };
+      history.replaceState({ ...history.state, editionReturn }, "");
+    };
+    const onLookup = (event: Event) => {
+      if (location.pathname !== url.pathname) return;
+      if (event.type === "popstate" && location.search === url.search && !find && !history.state?.editionReturn) return;
+      ready = false;
+      revisit();
+    };
+    const paint = (reveal = false) => {
+      const quote = find;
+      if (hash && target && quote && quote.length <= 512) {
+        const y = window.scrollY;
+        const x = reader?.scrollLeft;
+        void import("./reader-tools").then(({ markSource }) => {
+          if (!live || !target.isConnected || !find || location.hash !== `#${hash}`) return;
+          // 切换字形或等模块加载期间已经翻动正文时，只重画底色，不把读者拉回原句。
+          markSource(target, quote, reveal && window.scrollY === y && reader?.scrollLeft === x);
+        }).catch(() => { /* 离线未缓存高亮模块时仍可按段定位。 */ });
+      }
+    };
+    const changes = new MutationObserver(() => paint());
+    if (find && target) changes.observe(target, { childList: true, characterData: true, subtree: true });
+    // 显式出处优先于续读点；离屏精读节排版后再校准一次。
+    let raf2 = 0;
+    const raf = requestAnimationFrame(() => {
+      if (!jump) recordReading(chapterId, chapterTitle, full);
+      setAdopt(lookup ? () => continueHere : null);
+      setError(false);
+      // 版本说明可能从精读跨读本打开，也可能在本页旧段号上方。先展开，再按原链接复位。
+      if (returning) {
+        edition.closest("details")!.open = true;
+        const { top, height } = edition.getBoundingClientRect();
+        const y = point.top + height <= innerHeight ? point.top : (innerHeight - height) / 2;
+        window.scrollBy({ top: top - y, behavior: "instant" });
+        edition.focus({ preventScroll: true });
+        paint();
+        raf2 = requestAnimationFrame(() => { ready = true; });
+        return;
+      }
+      if (!target) {
+        ready = true;
+        return;
+      }
+      const translation = url.searchParams.get("ink") === "translation"
+        ? target.querySelector<HTMLDetailsElement>(".translation-block") : null;
+      if (translation) translation.open = true;
+      const align = () => (translation ?? target).scrollIntoView({ behavior: "instant", block: "start", inline: "start" });
+      align();
+      raf2 = requestAnimationFrame(() => {
+        align();
+        if (target.id.startsWith("passage-")) setCurrentPassage(target);
+        paint(true);
+        // 自动恢复或校准不是翻页，不能仅因重开书页就改写续读日期。
+        raf2 = requestAnimationFrame(() => {
+          ready = true;
+          if (!jump && url.searchParams.get("read") === "1") handleScroll();
+        });
+      });
     });
+    edition?.addEventListener("click", rememberEdition);
+    reader?.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("pagehide", save);
+    window.addEventListener("hashchange", onHashChange);
+    window.addEventListener("popstate", onLookup);
+    window.addEventListener("zhuangzi:lookup", onLookup);
     return () => {
+      live = false;
       cancelAnimationFrame(raf);
       cancelAnimationFrame(raf2);
-    };
-  }, [chapterId, chapterTitle]);
-
-  // Save progress on scroll (debounced)
-  const handleScroll = useCallback(() => {
-    if (timerRef.current !== undefined) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      saveProgress(chapterId, chapterTitle, passageRef.current);
-    }, 2000);
-  }, [chapterId, chapterTitle]);
-
-  useEffect(() => {
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => {
+      changes.disconnect();
+      unsubscribe();
+      clearMark();
+      edition?.removeEventListener("click", rememberEdition);
+      reader?.removeEventListener("scroll", handleScroll);
       window.removeEventListener("scroll", handleScroll);
-      if (timerRef.current !== undefined) clearTimeout(timerRef.current);
+      window.removeEventListener("pagehide", save);
+      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("popstate", onLookup);
+      window.removeEventListener("zhuangzi:lookup", onLookup);
+      window.clearTimeout(timer);
+      save();
     };
-  }, [handleScroll]);
+  }, [chapterId, chapterTitle, full, jump]);
 
-  // Also save on unmount (tab close / navigation)
-  useEffect(() => {
-    return () => {
-      saveProgress(chapterId, chapterTitle, passageRef.current);
-    };
-  }, [chapterId, chapterTitle]);
-
-  return null;
+  if (!adopt) return null;
+  return (
+    <button className="reading-lookup" type="button" onClick={adopt}
+      title="查阅不移动书签。点击后从当前段落继续通读" aria-label="从此处继续通读" data-inquiry-copy="">
+      <span>查阅中<em> · 不移书签</em></span>
+      {error ? <strong role="alert">未保存，重试</strong> : <strong>从此处通读</strong>}
+    </button>
+  );
 }

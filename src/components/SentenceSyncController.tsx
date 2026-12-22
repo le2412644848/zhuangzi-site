@@ -80,7 +80,7 @@ export default function SentenceSyncController() {
         const ratio = (idx + 0.5) / Math.max(1, sents.length);
 
         // 映射到左侧原文对应的注释词或名句
-        const candidates = Array.from(origText.querySelectorAll<HTMLElement>("button, .quote-mark"));
+        const candidates = Array.from(origText.querySelectorAll<HTMLElement>(".word-anno, .quote-mark"));
         if (candidates.length > 0) {
           let closestEl = candidates[0];
           let minDiff = Infinity;
@@ -101,7 +101,7 @@ export default function SentenceSyncController() {
       }
 
       // 2. 鼠标悬停在左侧原文的注释词按钮或名句上
-      const origItem = target.closest<HTMLElement>(".original-text button, .original-text .quote-mark");
+      const origItem = target.closest<HTMLElement>(".original-text .word-anno, .original-text .quote-mark");
       if (origItem && origText && transText) {
         clearActiveSync();
         origItem.classList.add("sent-sync-active");
@@ -168,7 +168,7 @@ export default function SentenceSyncController() {
         if (jiazhuMap.size === 0) return;
 
         // 在原文对应的词条按钮后动态插入夹注
-        const buttons = origEl.querySelectorAll<HTMLButtonElement>("button");
+        const buttons = origEl.querySelectorAll<HTMLElement>(".word-anno");
         buttons.forEach((btn) => {
           const term = btn.textContent?.trim() ?? "";
           const note = jiazhuMap.get(term);

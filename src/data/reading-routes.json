@@ -38,16 +38,49 @@
       "color": "#5b8c5b"
     },
     {
+      "id": "mengdie",
+      "title": "梦醒以后，谁在说梦？",
+      "description": "一棵树向木匠托梦，一个人梦里做鸟又做鱼。等庄周睁开眼睛，胡蝶的梦醒了吗？",
+      "chapters": ["04-renjian-shi", "06-dazong-shi", "02-qiwu-lun"],
+      "color": "#436d72",
+      "inquiry": { "name": "庄周梦蝶", "chapterId": "02-qiwu-lun", "paragraph": 31, "cover": "mengdie" }
+    },
+    {
+      "id": "haoliang",
+      "title": "子非鱼，安知鱼之乐？",
+      "description": "从见人便潜入深水的鱼，到在庙里赴宴的海鸟，再到濠水桥上的一场争辩。最后听庄子经过惠子墓时说的话。",
+      "chapters": ["02-qiwu-lun", "18-zhile", "17-qiushui", "24-xuwugui"],
+      "color": "#a3472c",
+      "inquiry": { "name": "濠梁之辩", "chapterId": "17-qiushui", "paragraph": 27, "cover": "haoliang" }
+    },
+    {
+      "id": "xiangwang",
+      "title": "相濡以沫，不如相忘吗？",
+      "description": "一尾困在车辙里的鲋鱼只求一点水。一双合脚的鞋让人忘了自己的脚。再读「相忘于江湖」，你听见的还是劝人离开吗？",
+      "chapters": ["26-waiwu", "19-dasheng", "06-dazong-shi", "14-tianyun", "20-shanmu"],
+      "color": "#396c5e",
+      "inquiry": { "name": "相忘于江湖", "chapterId": "06-dazong-shi", "paragraph": 7, "cover": "xiangwang" }
+    },
+    {
+      "id": "gupen",
+      "title": "妻子去世，庄子何以歌？",
+      "description": "听秦失的三声哭、子桑户友人的一曲歌，再回到惠子来吊唁的那天。庄子自己怎样说起最初的悲伤？",
+      "chapters": ["03-yangsheng-zhu", "06-dazong-shi", "18-zhile", "22-zhibeiyou"],
+      "color": "#9c662e",
+      "inquiry": { "name": "鼓盆而歌", "chapterId": "18-zhile", "paragraph": 6, "cover": "gupen" }
+    },
+    {
       "id": "wuyong",
-      "title": "无用之用的智慧",
-      "description": "从樗树到大瓠——庄子论超越功利主义",
+      "title": "人应该有用，还是无用？",
+      "description": "从惠子的大瓠、匠石的栎社树，读到山中的大木与不会鸣叫的雁，再听炉中之金的一问。",
       "chapters": [
         "01-xiaoyao-you",
         "04-renjian-shi",
         "20-shanmu",
         "06-dazong-shi"
       ],
-      "color": "#8b6b3b"
+      "color": "#8b6b3b",
+      "inquiry": { "name": "有用与无用", "chapterId": "20-shanmu", "paragraph": 2, "cover": "geese" }
     },
     {
       "id": "qiwu",

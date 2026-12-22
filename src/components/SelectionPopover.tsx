@@ -4,7 +4,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
-import { getAnnotation, saveAnnotation } from "@/lib/annotations";
+import { changeHighlight, getHighlights, type Ink, inkSource } from "@/lib/highlights";
+import { inkOffsets, selectedInk } from "@/lib/ink-ranges";
+import { originalNodes } from "@/lib/passage-dom";
+import { passageLabel } from "@/lib/passage-number";
 
 interface SelectionPopoverProps {
   chapterId: string;
@@ -13,6 +16,10 @@ interface SelectionPopoverProps {
 
 interface SelectionState {
   text: string;
+  translation: boolean;
+  start: number;
+  existing: Ink | undefined;
+  slip: HTMLElement | undefined;
   passageId: string;
   top: number;
   left: number;
@@ -23,7 +30,7 @@ const emptySubscribe = () => () => {};
 export default function SelectionPopover({ chapterId, chapterTitle }: SelectionPopoverProps) {
   const router = useRouter();
   const [selectionState, setSelectionState] = useState<SelectionState | null>(null);
-  const [highlighted, setHighlighted] = useState(false);
+  const [inkStatus, setInkStatus] = useState("");
   const [copied, setCopied] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
@@ -35,13 +42,7 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
       return;
     }
 
-    const text = sel.toString().trim();
-    if (text.length < 2 || text.length > 140) {
-      setSelectionState(null);
-      return;
-    }
-
-    // 检查选区是否在 [data-passage-root] 内的 .original-text 或 .translation-text
+    // 注音、夹注不计入原文字位；跨原译或跨段的选区没有唯一落点。
     const anchorNode = sel.anchorNode;
     const focusNode = sel.focusNode;
     if (!anchorNode || !focusNode) {
@@ -51,13 +52,14 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
 
     const anchorEl = (anchorNode instanceof HTMLElement ? anchorNode : anchorNode.parentElement);
     const focusEl = (focusNode instanceof HTMLElement ? focusNode : focusNode.parentElement);
-    if (!anchorEl || !focusEl) {
+    if (!anchorEl || !focusEl || anchorEl.closest("[data-jiazhu-injected]") || focusEl.closest("[data-jiazhu-injected]")) {
       setSelectionState(null);
       return;
     }
 
-    const passageTarget = anchorEl.closest(".original-text, .translation-text");
-    if (!passageTarget || !focusEl.closest(".original-text, .translation-text")) {
+    const prose = ".original-text, .translation-text, .pinyin-original";
+    const passageTarget = anchorEl.closest(prose);
+    if (!passageTarget || passageTarget !== focusEl.closest(prose) || anchorEl.closest("rt") || focusEl.closest("rt")) {
       setSelectionState(null);
       return;
     }
@@ -75,32 +77,58 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
     }
 
     const range = sel.getRangeAt(0);
+    const { text, start, translation } = selectedInk(passageTarget, range);
+    if (!text || [...text].length > 140) {
+      setSelectionState(null);
+      return;
+    }
+    let existing: Ink | undefined;
+    try {
+      const list = getHighlights()[`${chapterId}::${passageId}`];
+      if (list?.length) {
+        const whole = originalNodes(passageTarget).map((node) => node.data).join("");
+        const offset = [...whole].slice(0, start).join("").length;
+        existing = list.find((mark) => {
+          if (mark.translation !== undefined && mark.translation !== translation) return false;
+          const at = inkOffsets(whole, mark);
+          return at && at[0] === offset && at[1] === offset + text.length;
+        });
+      }
+    } catch { /* 不影响引证复制 */ }
     const rect = range.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) {
+    if ((rect.width === 0 && rect.height === 0) || rect.bottom < 0 || rect.top > window.innerHeight) {
       setSelectionState(null);
       return;
     }
 
-    // 视口边界计算：选区上方 48px，若靠近顶部（< 65px）则翻转至下方
-    const isNearTop = rect.top < 65;
-    const top = isNearTop ? rect.bottom + 8 : rect.top - 46;
+    // 只查当前选区落在的词位，不按同字搜索。选择整词或其中一个字都可开笺。
+    const slip = translation ? undefined : Array.from(passageTarget.querySelectorAll<HTMLElement>("[data-slip]"))
+      .find((el) => range.intersectsNode(el) && originalNodes(el).map((n) => n.data).join("").includes(text));
+    // 触屏工具条含内边距高 54px。窄屏居中，避免右侧按钮被挤成竖列。
+    const top = rect.top < 70 ? Math.min(rect.bottom + 8, window.innerHeight - 62) : rect.top - 62;
     const rawLeft = rect.left + rect.width / 2;
-    // 左右防溢出 clamp (视口左右留至少 140px 半宽)
-    const left = Math.max(150, Math.min(window.innerWidth - 150, rawLeft));
+    const half = Math.min(slip ? 250 : 210, window.innerWidth / 2);
+    const left = Math.max(half, Math.min(window.innerWidth - half, rawLeft));
 
+    setInkStatus("");
     setSelectionState({
-      text,
+      text, start, translation, existing, slip,
       passageId,
       top,
       left,
     });
-  }, []);
+  }, [chapterId]);
 
   useEffect(() => {
     let timer: number | undefined;
     const onSelectionEnd = () => {
       if (timer) window.clearTimeout(timer);
       timer = window.setTimeout(handleSelection, 30);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return onSelectionEnd();
+      window.clearTimeout(timer);
+      setSelectionState(null);
     };
 
     const onMouseDown = (e: MouseEvent) => {
@@ -122,7 +150,7 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
 
     document.addEventListener("mouseup", onSelectionEnd);
     document.addEventListener("touchend", onSelectionEnd);
-    document.addEventListener("keyup", onSelectionEnd);
+    document.addEventListener("keyup", onKeyUp);
     document.addEventListener("selectionchange", onSelectionEnd);
     document.addEventListener("mousedown", onMouseDown);
 
@@ -130,7 +158,7 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
       if (timer) window.clearTimeout(timer);
       document.removeEventListener("mouseup", onSelectionEnd);
       document.removeEventListener("touchend", onSelectionEnd);
-      document.removeEventListener("keyup", onSelectionEnd);
+      document.removeEventListener("keyup", onKeyUp);
       document.removeEventListener("selectionchange", onSelectionEnd);
       document.removeEventListener("mousedown", onMouseDown);
     };
@@ -139,59 +167,36 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
   // 1. 朱笔圈点
   const handleHighlight = () => {
     if (!selectionState) return;
-    const { text, passageId } = selectionState;
-
-    // 持久化到 localStorage "zhuangzi-highlights"
+    const { text, start, translation, existing, passageId } = selectionState;
     try {
-      const raw = localStorage.getItem("zhuangzi-highlights");
-      const map: Record<string, string[]> = raw ? JSON.parse(raw) : {};
-      const key = `${chapterId}::${passageId}`;
-      const list = map[key] || [];
-      if (!list.includes(text)) {
-        list.push(text);
-        map[key] = list;
-        localStorage.setItem("zhuangzi-highlights", JSON.stringify(map));
-      }
-    } catch {}
-
-    // 联动批注 @/lib/annotations
-    const existing = getAnnotation(chapterId, passageId);
-    const highlightNote = `【朱笔圈点】「${text}」`;
-    let nextAnnotation = highlightNote;
-    if (existing && existing.text) {
-      if (!existing.text.includes(highlightNote)) {
-        nextAnnotation = `${existing.text}\n${highlightNote}`;
-      } else {
-        nextAnnotation = existing.text;
-      }
+      changeHighlight(`${chapterId}::${passageId}`, existing ?? { text, start, translation }, !!existing);
+      setInkStatus(existing ? "已撤销" : "已圈点");
+      window.setTimeout(() => setSelectionState((s) => s === selectionState ? null : s), 850);
+    } catch {
+      setInkStatus("未保存");
     }
-    saveAnnotation(chapterId, passageId, nextAnnotation);
-
-    // 触发全局事件
-    window.dispatchEvent(new CustomEvent("zhuangzi:highlights-updated"));
-
-    setHighlighted(true);
-    setTimeout(() => {
-      setHighlighted(false);
-      setSelectionState(null);
-    }, 1200);
   };
 
   // 2. 制笺海报
   const handleMakeCard = () => {
     if (!selectionState) return;
-    const { text } = selectionState;
-    router.push(`/cards?text=${encodeURIComponent(text)}&chapter=${encodeURIComponent(chapterTitle)}`);
+    const { text, passageId, translation } = selectionState;
+    const params = new URLSearchParams({ text, chapter: chapterTitle });
+    if (translation) params.set("source", inkSource(chapterId, passageId, translation).label);
+    router.push(`/cards/?${params}`);
     setSelectionState(null);
   };
 
   // 3. 问庄子
   const handleAsk = () => {
     if (!selectionState) return;
-    const { text } = selectionState;
+    const { text, passageId, translation } = selectionState;
+    const { label } = inkSource(chapterId, passageId, translation);
+    const kind = translation ? `${label}（不是原文）` : label;
+    const question = `请结合《庄子·${chapterTitle}》${passageLabel(chapterId, passageId)}的语境，解读这句${kind}：「${text}」`;
     window.dispatchEvent(
       new CustomEvent("zhuangzi:ask-selection", {
-        detail: { text, chapterTitle },
+        detail: { text, chapterTitle, question },
       })
     );
     setSelectionState(null);
@@ -200,8 +205,10 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
   // 4. 引证复制
   const handleCopyCite = async () => {
     if (!selectionState) return;
-    const { text, passageId } = selectionState;
-    const cite = `「${text}」\n——《庄子·${chapterTitle}》 ${window.location.origin}/chapters/${chapterId}#passage-${passageId}`;
+    const { text, passageId, translation } = selectionState;
+    const { href, label } = inkSource(chapterId, passageId, translation);
+    const kind = label === "参考译文" ? "参考译文（旧录）" : label;
+    const cite = `「${text}」\n——《庄子·${chapterTitle}》${passageLabel(chapterId, passageId)} · ${kind}\n${window.location.origin}${href}`;
     try {
       await navigator.clipboard.writeText(cite);
       setCopied(true);
@@ -218,8 +225,9 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
     <div
       ref={popoverRef}
       role="toolbar"
+      data-inquiry-copy=""
       aria-label="划词工具栏"
-      className="fixed z-[9999] -translate-x-1/2 flex items-center gap-1 px-1.5 py-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)]/95 text-[var(--text-primary)] shadow-xl backdrop-blur-md transition-all duration-150 animate-fade-in"
+      className="selection-tools fixed z-[9999] -translate-x-1/2 flex items-center gap-1 px-1.5 py-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)]/95 text-[var(--text-primary)] shadow-xl backdrop-blur-md animate-fade-in"
       style={{
         top: `${selectionState.top}px`,
         left: `${selectionState.left}px`,
@@ -229,15 +237,22 @@ export default function SelectionPopover({ chapterId, chapterTitle }: SelectionP
         e.preventDefault();
       }}
     >
+      {selectionState.slip && (
+        <button type="button" aria-haspopup="dialog" className="slip-lookup" onClick={() => {
+          window.getSelection()?.removeAllRanges();
+          setSelectionState(null);
+          selectionState.slip?.click();
+        }}>查词</button>
+      )}
       {/* 1. 朱笔圈点 */}
       <button
         type="button"
         onClick={handleHighlight}
         className="flex items-center gap-1 px-2.5 py-1 text-xs font-serif rounded-full hover:bg-[var(--hover-bg)] text-[var(--color-accent-vermilion)] transition-colors"
-        title="朱笔圈点并记入批注"
+        title={selectionState.existing ? "撤销这一处圈点" : "独立存入书斋，不改写批注"}
       >
         <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent-vermilion)]" />
-        <span>{highlighted ? "已圈点 ✓" : "朱笔圈点"}</span>
+        <span aria-live="polite">{inkStatus || (selectionState.existing ? "撤销圈点" : "朱笔圈点")}</span>
       </button>
 
       <span className="w-px h-3 bg-[var(--border-light)]" />

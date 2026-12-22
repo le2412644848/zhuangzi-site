@@ -5,7 +5,7 @@
  * 为每篇/每概念生成 1200×630 的 PNG（篇名 + 题解 + 篇序 + 站点署名），
  * 社交分享时能直接看到是哪一篇，点击率收益明显。
  *
- * 产物（gitignore）：public/og/chapters/<id>.png、public/og/concepts/<id>.png
+ * 产物（gitignore）：public/og/chapters/<id>.png、public/og/concepts/<id>.png、public/og/reading-routes/<id>.jpg
  *
  * 依赖：sharp（devDependency；CI 需安装中文字体：
  *   sudo apt-get install -y fonts-noto-cjk，见 .github/workflows/ci.yml）
@@ -73,10 +73,13 @@ function svgTemplate({ badge, title, summary, footer }) {
 }
 
 const chapters = JSON.parse(readFileSync(join(DATA, "chapters", "metadata.json"), "utf8"));
+const edition = JSON.parse(readFileSync(join(DATA, "edition.json"), "utf8"));
 const concepts = JSON.parse(readFileSync(join(DATA, "concepts", "index.json"), "utf8")).concepts;
+const { routes } = JSON.parse(readFileSync(join(DATA, "reading-routes.json"), "utf8"));
 
 mkdirSync(join(OUT, "chapters"), { recursive: true });
 mkdirSync(join(OUT, "concepts"), { recursive: true });
+mkdirSync(join(OUT, "reading-routes"), { recursive: true });
 
 /**
  * 256 色调色板 PNG：OG 图只有浅色渐变底 + 两段棕色渐变 + 文字，真彩 RGBA 每张约 67KB
@@ -92,11 +95,12 @@ const render = (svg, file) => sharp(Buffer.from(svg)).resize(W, H).png(PNG_OPTIO
 const jobs = [];
 
 for (const ch of chapters) {
+  const paragraphCount = edition.find(({ id }) => id === ch.id).paragraphs.length;
   const svg = svgTemplate({
     badge: `${ch.order}`,
     title: ch.title,
     summary: ch.summary,
-    footer: `${ch.category} · 第${ch.order}篇 · ${ch.passageCount}节`,
+    footer: `${ch.category} · 第${ch.order}篇 · 全本${paragraphCount}段 · 精读${ch.passageCount}节`,
   });
   jobs.push(render(svg, join(OUT, "chapters", `${ch.id}.png`)));
 }
@@ -109,6 +113,22 @@ for (const c of concepts) {
     footer: "核心概念",
   });
   jobs.push(render(svg, join(OUT, "concepts", `${c.id}.png`)));
+}
+
+// 水墨画保留连续色阶，白底以正片叠底融入纸色。
+for (const { id, title, inquiry, chapters: ids } of routes) {
+  if (!inquiry) continue;
+  const svg = svgTemplate({
+    badge: "问",
+    title: inquiry.name,
+    summary: title,
+    footer: `一问多篇 · ${ids.map((cid) => chapters.find((ch) => ch.id === cid).title).join(" · ")}`,
+  });
+  const painting = await sharp(join(ROOT, "public", "ink", `${inquiry.cover}.avif`)).resize(526).png().toBuffer();
+  jobs.push(sharp(Buffer.from(svg))
+    .composite([{ input: painting, blend: "multiply", left: 615, top: 128 }])
+    .jpeg({ quality: 85, mozjpeg: true })
+    .toFile(join(OUT, "reading-routes", `${id}.jpg`)));
 }
 
 await Promise.all(jobs);

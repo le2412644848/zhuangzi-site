@@ -10,7 +10,6 @@ import ReadingSettings from "./ReadingSettings";
 import SimplifiedToggle from "./SimplifiedToggle";
 import { ThemeProvider } from "./ThemeProvider";
 import ThemeSwitcher from "./ThemeSwitcher";
-import VerticalModeToggle from "./VerticalModeToggle";
 
 // 命令台按需挂载：首次按下 ⌘K / Ctrl+K 或点击导航栏 ⌘K 按钮前不拉取弹层 chunk
 const loadCommandPalette = () => import("./CommandPalette");
@@ -26,40 +25,38 @@ interface NavGroup {
 // /ask-zhuangzi、/compare 只藏在页脚。
 const navGroups: NavGroup[] = [
   {
-    label: "阅读",
+    label: "探索庄子",
     items: [
       { href: "/concepts", label: "核心概念" },
-      { href: "/quotes", label: "名句精选" },
       { href: "/fables", label: "寓言故事" },
       { href: "/reading-routes", label: "主题路线" },
-    ],
-  },
-  {
-    label: "探索",
-    items: [
       { href: "/timeline", label: "时间线" },
       { href: "/map", label: "庄子地理" },
       { href: "/concordance", label: "词语索引" },
       { href: "/heatmap", label: "词频热图" },
       { href: "/zhuangzi", label: "庄子生平" },
+      { href: "/search", label: "全文检索" },
     ],
   },
   {
-    label: "互动",
+    label: "互动研习",
     items: [
       { href: "/ask-zhuangzi", label: "问庄子" },
       { href: "/compare", label: "诸子对谈" },
       { href: "/translate-challenge", label: "翻译挑战" },
       { href: "/recite", label: "名句背诵" },
       { href: "/dream", label: "庄周梦蝶" },
-      { href: "/reading-path", label: "定制阅读路径" },
+      { href: "/reading-path", label: "今日读法" },
     ],
   },
   {
-    label: "工具",
+    label: "我的书斋",
     items: [
-      { href: "/bookmarks", label: "我的书斋" },
-      { href: "/report", label: "阅读报告" },
+      { href: "/bookmarks", label: "收藏与批注" },
+      { href: "/desk", label: "跨篇对读台" },
+      { href: "/report", label: "读书手卷" },
+      { href: "/report/#almanac", label: "思想年鉴" },
+      { href: "/report/#seals", label: "研读印谱" },
       { href: "/cards", label: "名言卡片" },
     ],
   },
@@ -67,8 +64,8 @@ const navGroups: NavGroup[] = [
 
 const primaryLinks = [
   { href: "/", label: "首页" },
-  { href: "/chapters", label: "篇章" },
-  { href: "/search", label: "搜索" },
+  { href: "/chapters", label: "篇章目录" },
+  { href: "/quotes", label: "名句精选" },
 ];
 
 /**
@@ -98,6 +95,8 @@ function NavigationContent() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const openCommandPalette = () => {
+    setMenuOpen(false);
+    setActiveDropdown(null);
     if (!paletteMounted) {
       loadPalette();
     } else {
@@ -161,11 +160,9 @@ function NavigationContent() {
     setActiveDropdown(null);
   }, [pathname]);
 
-  // 跨到桌面断点时收起移动菜单。用 matchMedia 的 change 事件而非 resize：
-  // 旧实现监听 resize 且阈值写成 640（实际断点是 md=768），640–767px 宽的
-  // 设备上地址栏伸缩触发的 resize 会把刚打开的菜单关掉。
+  // 与桌面导航的 lg 断点同步，不受移动端地址栏伸缩影响。
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
+    const mq = window.matchMedia("(min-width: 1024px)");
     const handler = (e: MediaQueryListEvent) => {
       if (e.matches) setMenuOpen(false);
     };
@@ -221,45 +218,24 @@ function NavigationContent() {
   };
 
   return (
-    <header
-      className={`site-header sticky top-0 z-50 bg-[var(--bg-primary)]/85 backdrop-blur-md border-b border-[var(--border-light)] no-print transition-shadow duration-300 ${
-        scrolled ? "shadow-[0_4px_20px_rgba(35,28,20,0.03)]" : "shadow-none"
-      }`}
-    >
-      <nav aria-label="主导航" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
-        {/* Logo */}
-        <Link
-          href="/"
-          prefetch={false}
-          className="shrink-0 whitespace-nowrap text-lg font-semibold tracking-[0.08em] text-[var(--text-accent)] font-serif hover:text-[var(--color-accent-deep)] transition-colors"
-        >
-          莊子
+    <header className={`site-header sticky top-0 z-50 no-print ${scrolled ? "is-scrolled" : ""}`}>
+      <nav aria-label="主导航" className="site-nav">
+        <Link href="/" prefetch={false} className="site-brand" aria-label="莊子數位典藏首页">
+          莊子<span>数位典藏</span>
         </Link>
 
-        <div className="flex items-center">
-        {/* Desktop Navigation */}
-        <div className="hidden md:flex items-center" ref={dropdownRef}>
-          {/* Primary links */}
-          <div className="flex items-center gap-1">
+        <div className="site-links hidden lg:flex" ref={dropdownRef}>
             {primaryLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 prefetch={false}
                 aria-current={isActive(link.href) ? "page" : undefined}
-                className={`relative px-3 py-1.5 text-sm tracking-wide rounded-lg transition-all ${
-                  isActive(link.href)
-                    ? "text-[var(--text-accent)] font-medium bg-[var(--hover-bg)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)]"
-                }`}
+                className="site-link"
               >
                 {link.label}
               </Link>
             ))}
-          </div>
-
-          {/* Divider */}
-          <div className="w-px h-5 bg-[var(--border-color)] mx-2" />
 
           {/* Dropdown groups */}
           {navGroups.map((group) => (
@@ -281,11 +257,8 @@ function NavigationContent() {
                 onKeyDown={(e) => handleTriggerKeyDown(e, group)}
                 aria-haspopup="menu"
                 aria-expanded={activeDropdown === group.label}
-                className={`px-2.5 py-1.5 text-sm tracking-wide rounded-lg transition-all flex items-center gap-1 ${
-                  activeDropdown === group.label
-                    ? "text-[var(--text-accent)] bg-[var(--hover-bg)]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)]"
-                }`}
+                className="site-link"
+                data-active={group.items.some(({ href }) => isActive(href))}
               >
                 {group.label}
                 <svg
@@ -307,7 +280,7 @@ function NavigationContent() {
                   role="menu"
                   aria-label={group.label}
                   onKeyDown={handleMenuKeyDown}
-                  className="absolute top-full mt-1 left-0 min-w-[140px] bg-[var(--bg-card)] border border-[var(--border-color)] rounded-2xl shadow-[0_16px_48px_rgba(35,28,20,0.08)] py-1.5 z-50 animate-fade-in overflow-hidden"
+                  className="absolute top-full -left-4 min-w-40 max-h-[75dvh] overflow-y-auto bg-[var(--bg-card)] border border-[var(--border-color)] rounded-md shadow-[0_16px_48px_rgba(35,28,20,0.08)] py-1.5 z-50 animate-fade-in"
                 >
                   {group.items.map((item) => (
                     <Link
@@ -315,6 +288,7 @@ function NavigationContent() {
                       href={item.href}
                       prefetch={false}
                       role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
                       aria-current={isActive(item.href) ? "page" : undefined}
                       className={`nav-menu-item block relative px-4 py-2 text-sm transition-colors ${
                         isActive(item.href)
@@ -332,34 +306,27 @@ function NavigationContent() {
 
         </div>
 
-          {/* 工具区：桌面与移动共用同一组实例。
-              此前桌面 / 移动容器各渲染一份（CSS 隐藏其一）：每个路由多水合 4 个
-              client 组件、多一倍 DOM 与监听，且两份阅读设置的面板状态互不同步 */}
-          <div className="flex items-center gap-1 md:ml-3 md:pl-2 md:border-l md:border-[var(--border-light)]">
+        <div className="site-tools">
             <button
               type="button"
               onClick={openCommandPalette}
-              className="w-8 h-8 md:w-auto md:h-auto md:min-h-[32px] md:px-2 md:py-1 rounded border border-[var(--border-color)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--text-accent)]/40 hover:bg-[var(--hover-bg)] transition-all flex items-center justify-center gap-1.5"
-              aria-label="打开万能命令台 (⌘K)"
-              title="命令台 (⌘K)"
+              className="site-search"
+              aria-label="搜索与命令台"
+              title="搜索与命令台 (Ctrl / ⌘ + K)"
             >
-              <svg className="w-3.5 h-3.5 md:text-[var(--text-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
+              <svg width="21" height="21" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
               </svg>
-              <kbd className="hidden md:inline text-[10px] font-mono px-1 py-0.5 rounded bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-muted)]">
-                ⌘K
-              </kbd>
             </button>
+            <span className="tools-divider" />
             <SimplifiedToggle />
-            <ReadingSettings />
             <ThemeSwitcher />
-            <VerticalModeToggle />
-          </div>
+            <ReadingSettings />
 
           <button
             type="button"
             onClick={() => setMenuOpen(!menuOpen)}
-            className="md:hidden w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[var(--hover-bg)] transition-colors ml-2"
+            className="lg:hidden items-center justify-center flex"
             aria-label={menuOpen ? "关闭菜单" : "打开菜单"}
             aria-expanded={menuOpen}
             aria-controls="mobile-menu"
@@ -388,10 +355,17 @@ function NavigationContent() {
 
       {/* Mobile Menu */}
       {menuOpen && (
-        <div id="mobile-menu" className="md:hidden border-t border-[var(--border-light)] bg-[var(--bg-primary)] shadow-lg animate-fade-in">
-          <div className="px-4 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+        <div id="mobile-menu" className="lg:hidden border-t border-[var(--border-light)] bg-[var(--bg-primary)] shadow-lg animate-fade-in">
+          <div className="px-4 py-4 space-y-4 max-h-[75dvh] overflow-y-auto">
+            <div className="mobile-reading-tools">
+              <a href="#main-content" onClick={() => setMenuOpen(false)}>回到顶部</a>
+              <button type="button" onClick={() => {
+                setMenuOpen(false);
+                window.dispatchEvent(new Event("zhuangzi:open-chat"));
+              }}>随文问庄子</button>
+            </div>
             {/* Primary links */}
-            <div className="space-y-1">
+            <div className="mobile-group">
               <p className="text-[10px] font-medium text-[var(--text-muted)] uppercase tracking-[0.15em] px-2 mb-1">
                 主导航
               </p>
@@ -400,6 +374,7 @@ function NavigationContent() {
                   key={link.href}
                   href={link.href}
                   prefetch={false}
+                  onClick={() => setMenuOpen(false)}
                   aria-current={isActive(link.href) ? "page" : undefined}
                   className={`block px-3 py-2 rounded-lg text-sm transition-colors ${
                     isActive(link.href)
@@ -414,7 +389,7 @@ function NavigationContent() {
 
             {/* Grouped links */}
             {navGroups.map((group) => (
-              <div key={group.label} className="space-y-1">
+              <div key={group.label} className="mobile-group">
                 <p className="text-[10px] font-medium text-[var(--text-muted)] uppercase tracking-[0.15em] px-2 mb-1">
                   {group.label}
                 </p>
@@ -423,6 +398,7 @@ function NavigationContent() {
                     key={item.href}
                     href={item.href}
                     prefetch={false}
+                    onClick={() => setMenuOpen(false)}
                     aria-current={isActive(item.href) ? "page" : undefined}
                     className={`block px-3 py-2 rounded-lg text-sm transition-colors ${
                       isActive(item.href)

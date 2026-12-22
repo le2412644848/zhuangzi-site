@@ -1,6 +1,9 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+
+import { canPrefetch, onCacheIdle } from "@/lib/prefetch";
 
 /**
  * 注册 Service Worker（不包裹任何 children 的独立副作用组件）。
@@ -14,10 +17,14 @@ import { useEffect } from "react";
  * 「多刷一次」。现改为仅在「首帧已完成且存在在途请求」时才重载 ——
  * 页面空闲时跳过，交给下一次导航自然接管新 SW。
  */
+let registered = false;
+
 function registerSW() {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+  if (registered || typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+  registered = true;
 
   let reloading = false;
+  let controlled = !!navigator.serviceWorker.controller;
   let pageLoaded = false; // 首帧是否已完成（load 事件）
   let inflight = 0;       // 在途 fetch 计数
 
@@ -32,8 +39,10 @@ function registerSW() {
   };
 
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    // 首次安装时 controller 从 null 变为新 SW，此时无需重载
-    if (reloading || !navigator.serviceWorker.controller) return;
+    // controllerchange 触发时新 controller 已经就位，必须用切换前的状态识别首次安装。
+    const updating = controlled;
+    controlled = !!navigator.serviceWorker.controller;
+    if (reloading || !updating || !controlled) return;
     // 仅在「首帧已完成且存在在途请求」时才重载，其余交给下一次导航自然接管
     if (!pageLoaded || inflight === 0) return;
     reloading = true;
@@ -56,8 +65,32 @@ function registerSW() {
 }
 
 export default function SWRegister() {
+  const path = usePathname();
   useEffect(() => {
     registerSW();
   }, []);
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !navigator.serviceWorker) return;
+    // 只在页面已进入且空闲后补齐整页；悬停预取、搜索词和私人片段不触发下载。
+    const page = path.replace(/\/?$/, "/");
+    const firstVisit = !navigator.serviceWorker.controller;
+    const cachePage = () => {
+      if (canPrefetch() && location.pathname === page) {
+        // 初次安装前取过的按需模块不在导出 HTML 中，SW 也没有收到过这些请求。
+        const loaded = firstVisit ? performance.getEntriesByType("resource").flatMap(({ name }) => {
+          if (!name.startsWith(`${location.origin}/`) || /[?#]/.test(name)) return [];
+          const src = name.slice(location.origin.length);
+          return /^\/(?:_next\/static\/chunks\/|ink\/|fonts\/slices\/|data\/search-index\.json$)/.test(src) ? [src] : [];
+        }) : [];
+        navigator.serviceWorker.controller?.postMessage({ type: "CACHE_READING", path: page, loaded });
+      }
+    };
+    const cancel = onCacheIdle(cachePage);
+    window.addEventListener("online", cachePage);
+    return () => {
+      cancel?.();
+      window.removeEventListener("online", cachePage);
+    };
+  }, [path]);
   return null;
 }

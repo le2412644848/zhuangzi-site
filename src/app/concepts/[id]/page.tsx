@@ -1,3 +1,5 @@
+import "./concept.css";
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -7,6 +9,7 @@ import { canonicalUrl, ogImageFor, SITE_NAME } from "@/lib/site";
 import { registerStaticBlocks, staticBlocksRev } from "@/lib/static-html";
 
 import { conceptBlocks, conceptBlocksSrc, conceptJsonLd } from "./blocks";
+import ConceptBody from "./ConceptBody";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -59,7 +62,7 @@ export default async function ConceptPage({ params }: Props) {
   return (
     <>
       <StaticBlock src={src} rev={rev} id="ld" as="script" type="application/ld+json" ssrOnly />
-      <StaticBlock src={src} rev={rev} id="body" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16" />
+      <ConceptBody key={id} src={src} rev={rev} />
     </>
   );
 }

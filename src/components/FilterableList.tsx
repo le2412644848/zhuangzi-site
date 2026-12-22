@@ -22,11 +22,6 @@ export default function FilterableList({
   total,
   countTemplate,
   groupLabel,
-  barClassName,
-  buttonClassName,
-  activeClassName,
-  inactiveClassName,
-  countClassName,
   listClassName,
   children,
 }: {
@@ -36,11 +31,6 @@ export default function FilterableList({
   /** 计数文案模板，`{n}` 替换为当前筛选后的条数，`{total}` 为总数 */
   countTemplate: string;
   groupLabel: string;
-  barClassName: string;
-  buttonClassName: string;
-  activeClassName: string;
-  inactiveClassName: string;
-  countClassName: string;
   listClassName: string;
   children: React.ReactNode;
 }) {
@@ -60,21 +50,20 @@ export default function FilterableList({
 
   return (
     <>
-      <div role="group" aria-label={groupLabel} className={barClassName}>
+      <div role="group" aria-label={groupLabel} className="collection-filters">
         {[null, ...options.map((o) => o.value)].map((v) => (
           <button
             key={v ?? "__all"}
             type="button"
             aria-pressed={active === v}
             onClick={() => setActive(v)}
-            className={`${buttonClassName} ${active === v ? activeClassName : inactiveClassName}`}
           >
             {v ?? allLabel}
           </button>
         ))}
       </div>
 
-      <p className={countClassName} role="status">
+      <p className="text-sm text-[var(--text-secondary)] my-5" role="status">
         {countTemplate.replace("{n}", String(shown)).replace("{total}", String(total))}
       </p>
 

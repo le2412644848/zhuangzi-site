@@ -9,7 +9,7 @@ import { useTheme } from "./ThemeProvider";
 /**
  * 主题切换器（视觉复审 V3：由「5 个色板一字排开」收进单个弹层）。
  *
- * 触发按钮显示当前主题的印章字 + 一个主题色小圆点；点击展开弹层，
+ * 触发按钮显示昼夜图标；点击展开弹层，
  * 弹层内保留 radiogroup 语义（role=radiogroup + aria-checked），
  * 读屏仍能感知「当前选中哪个」。右翼控件数由 9 收敛到 4。
  */
@@ -60,22 +60,23 @@ export default function ThemeSwitcher() {
         aria-label="配色主题"
         aria-haspopup="true"
         aria-expanded={open}
-        title="主题"
+        title={`配色主题 · ${current.name}`}
         className={`min-w-[32px] min-h-[32px] px-2 py-1 rounded-md flex items-center gap-1 transition-colors ${
           open
             ? "bg-[var(--text-accent)]/12 text-[var(--text-accent)]"
             : "text-[var(--text-secondary)] hover:text-[var(--text-accent)] hover:bg-[var(--hover-bg)]"
         }`}
       >
-        <span className="seal-char" style={{ marginRight: 0 }} aria-hidden="true">
-          {current.icon}
-        </span>
-        {/* 当前主题小圆点：不认识印章字也能看出这是「颜色」入口 */}
-        <span
-          aria-hidden="true"
-          className="w-2 h-2 rounded-full shrink-0"
-          style={{ background: current.swatch }}
-        />
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round">
+          {current.dark ? (
+            <path d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z" />
+          ) : (
+            <>
+              <circle cx="12" cy="12" r="4.4" />
+              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+            </>
+          )}
+        </svg>
       </button>
 
       {open && (
@@ -107,9 +108,7 @@ export default function ThemeSwitcher() {
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)]"
                   }`}
                 >
-                  <span className="seal-char" style={{ marginRight: 0 }} aria-hidden="true">
-                    {def.icon}
-                  </span>
+                  <span className="w-3 h-3 rounded-full" style={{ background: def.swatch }} aria-hidden="true" />
                   <span className="flex-1 text-left">{def.name}</span>
                   {selected && (
                     <svg

@@ -1,22 +1,31 @@
 "use client";
 
-import { useEffect, useRef,useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAnnotation } from "@/lib/annotations";
+
+import NoteHistory from "./NoteHistory";
 
 interface AnnotationPanelProps {
   chapterId: string;
   passageId: string;
+  inline?: boolean;
 }
 
 export default function AnnotationPanel({
   chapterId,
   passageId,
+  inline = false,
 }: AnnotationPanelProps) {
   const { annotation, save, remove } = useAnnotation(chapterId, passageId);
-  const [text, setText] = useState("");
+  // 问读和原段共用已保存的批注，未提交的两份草稿互不覆盖。
+  const draftKey = `zhuangzi-${inline ? "inquiry" : "annotation"}-draft:${passageId}`;
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? annotation?.text ?? "";
   const [saved, setSaved] = useState(false);
+  const [failed, setFailed] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const timer = useRef<number>(undefined);
 
   /**
    * 关闭面板 = 移除段落根节点上的 .annotation-on 类（显示状态由 CSS 控制）。
@@ -27,32 +36,51 @@ export default function AnnotationPanel({
     panelRef.current?.closest("[data-passage-root]")?.classList.remove("annotation-on");
   };
 
-  // useAnnotation 的 annotation 是异步 set（初始 null），挂载后同步一次，
-  // 否则已有批注不预填，用户保存会覆盖原批注
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setText(annotation?.text ?? "");
-  }, [annotation]);
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDraft(sessionStorage.getItem(draftKey));
+    } catch { /* 无法使用会话存储时仍可直接写入书斋。 */ }
+  }, [draftKey]);
+
+  const edit = (value: string | null) => {
+    setDraft(value);
+    try {
+      if (!value?.trim() || value === annotation?.text) sessionStorage.removeItem(draftKey);
+      else sessionStorage.setItem(draftKey, value);
+    } catch { /* 暂存失败不影响本次编辑。 */ }
+  };
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const handleSave = () => {
-    if (text.trim()) {
+    if (!text.trim()) return;
+    try {
       save(text.trim());
+      edit(null);
+      setFailed(false);
       setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } else {
-      remove();
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setSaved(false), 2000);
+    } catch {
+      setFailed(true);
     }
   };
 
   const handleDelete = () => {
-    remove();
-    setText("");
-    closePanel();
+    try {
+      remove();
+      edit(null);
+      setFailed(false);
+      closePanel();
+    } catch {
+      setFailed(true);
+    }
   };
 
   return (
-    <div ref={panelRef} className="rounded-lg border border-[var(--border-light)] bg-[var(--bg-secondary)] p-3">
-      <div className="flex items-center justify-between mb-2">
+    <div ref={panelRef} className={inline ? "inline-note" : "rounded-lg border border-[var(--border-light)] bg-[var(--bg-secondary)] p-3"}>
+      {!inline && <div className="flex items-center justify-between mb-2">
         <span className="text-xs font-medium text-[var(--text-secondary)]">
           <span className="seal-char" aria-hidden="true">注</span>批注
         </span>
@@ -66,28 +94,37 @@ export default function AnnotationPanel({
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
-      </div>
+      </div>}
 
       <textarea
         value={text}
-        onChange={(e) => setText(e.target.value)}
-        aria-label="批注内容"
-        placeholder="写下你的感悟…"
+        onChange={(e) => {
+          setSaved(false);
+          edit(e.target.value);
+        }}
+        aria-label={inline ? "我的回答" : "批注内容"}
+        placeholder={inline ? "此刻，我想…" : "写下你的感悟…"}
         rows={3}
         className="w-full text-sm bg-transparent border border-[var(--border-color)] rounded px-3 py-2 text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-1 focus:ring-[var(--text-accent)] resize-none"
       />
 
-      <div className="flex items-center justify-end gap-2 mt-2">
-        {annotation && (
+      {annotation && <NoteHistory note={annotation} />}
+      {failed && <p role="alert">未能写入，请检查浏览器的存储权限和可用空间。</p>}
+      <div className="flex flex-wrap items-center justify-end gap-2 mt-2">
+        {draft?.trim() && draft !== annotation?.text && (
+          <span className="mr-auto text-xs text-[var(--text-secondary)]">草稿 · 未保存</span>
+        )}
+        {annotation && !inline && (
           <button
             onClick={handleDelete}
             className="text-xs text-red-500/70 hover:text-red-500 transition-colors"
           >
-            删除
+            {annotation.previous?.length ? "删除含旧稿" : "删除"}
           </button>
         )}
         <button
           onClick={handleSave}
+          disabled={!text.trim()}
           aria-live="polite"
           className={`text-xs px-3 py-1 rounded transition-colors ${
             saved
@@ -95,7 +132,7 @@ export default function AnnotationPanel({
               : "bg-[var(--text-accent)]/10 text-[var(--text-accent)] hover:bg-[var(--text-accent)]/20"
           }`}
         >
-          {saved ? "已保存 ✓" : "保存"}
+          {saved ? "已保存 ✓" : inline ? (annotation ? "保存新稿 · 留存旧稿" : "存入我的书斋") : "保存"}
         </button>
       </div>
     </div>

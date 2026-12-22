@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { onCacheIdle } from "@/lib/prefetch";
+
 export interface DailySnippet {
   chapterId: string;
   chapterTitle: string;
@@ -71,29 +73,10 @@ export default function DailyPassage({ pool }: { pool: DailySnippet[] }) {
     if (next && !translations) requestTranslations();
   };
 
-  // Service Worker 接管页面后，空闲期把译文过一遍网络，让 SW 的 JSON 缓存里
-  // 有它 —— 之后离线打开首页也能看译文。SW 在 load 之后数秒才注册并接管
-  // （首次访问）或一开始就在（回访），两种情况都不占首屏。
-  useEffect(() => {
-    const sw = "serviceWorker" in navigator ? navigator.serviceWorker : null;
-    if (!sw) return;
-    let idle = 0;
-    const warm = () => {
-      if (!sw.controller || idle) return;
-      const run = () => loadTranslations().then(setTranslations, () => {});
-      idle =
-        typeof window.requestIdleCallback === "function"
-          ? window.requestIdleCallback(run, { timeout: 5000 })
-          : window.setTimeout(run, 3000);
-    };
-    warm();
-    sw.addEventListener("controllerchange", warm);
-    return () => {
-      sw.removeEventListener("controllerchange", warm);
-      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idle);
-      else window.clearTimeout(idle);
-    };
-  }, []);
+  // 空闲时补存译文，之后离线打开首页也能看。
+  useEffect(() => onCacheIdle(() => {
+    loadTranslations().then(setTranslations, () => {});
+  }), []);
 
   useEffect(() => {
     if (pool.length === 0) return;
@@ -114,119 +97,91 @@ export default function DailyPassage({ pool }: { pool: DailySnippet[] }) {
   const translation = translations?.[daily.chapterId];
 
   return (
-    <section className="px-4 sm:px-6 lg:px-8 mb-20">
-      <div className="max-w-2xl mx-auto">
-        <div className="daily-passage-book">
-          {/* 缎带书签 */}
-          <span className="ribbon-bookmark" aria-hidden="true">
-            每日一庄
-          </span>
+    <section aria-labelledby="daily-title">
+      <div className="archive-heading">
+        <h2 id="daily-title">每日一庄</h2>
+        <span className="heading-rule" />
+        <span className="text-sm text-[var(--text-secondary)]">{dateLabel}</span>
+      </div>
+      <div className="daily-leaf">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <h3 className="text-[var(--text-accent)] font-semibold tracking-widest">
+            {daily.chapterTitle} · 第{pNum}节
+          </h3>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--seal)]"
+            onClick={() => {
+              setShowTranslation(false);
+              setIdx((idx + 1) % pool.length);
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.6" aria-hidden="true">
+              <path d="M4 11a8 8 0 0 1 15-3l1 2m0-6v6h-6m6 3a8 8 0 0 1-15 3l-1-2m0 6v-6h6" />
+            </svg>
+            换一则
+          </button>
+        </div>
+        <blockquote className="text-base leading-[2] tracking-wide my-4" aria-live="polite">{daily.original}</blockquote>
 
-          {/* 移动端精致横向线装书签头（篇名 + 节号 + 日期 + 装饰虚线分割） */}
-          <div className="sm:hidden flex items-center justify-between pb-3 mb-4 border-b border-dashed border-[var(--border-color)]">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[var(--text-accent)] tracking-[0.12em]">
-                {daily.chapterTitle}
-              </span>
-              {pNum > 0 && (
-                <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--hover-bg)] text-[var(--text-muted)] font-serif">
-                  第{pNum}节
-                </span>
-              )}
-            </div>
-            <span className="text-[11px] text-[var(--text-muted)]">
-              {dateLabel}
-            </span>
-          </div>
-
-          {/* 桌面端页眉：篇名 + 日期 */}
-          <div className="hidden sm:flex items-center justify-between mb-5">
-            <span className="text-xs font-semibold text-[var(--text-accent)] tracking-[0.12em]">
-              {daily.chapterTitle}{pNum > 0 ? ` · 第${pNum}节` : ""}
-            </span>
-            <span className="text-[11px] text-[var(--text-muted)]">
-              {dateLabel}
-            </span>
-          </div>
-
-          {/* 书页主体：移动端纵向全宽，桌面端左竖排古典提字 + 右展开正文 */}
-          <div className="flex flex-col sm:flex-row gap-4 sm:gap-7">
-            {/* 桌面端左竖排古典提字 */}
-            <div className="hidden sm:block vertical-extract flex-none" aria-hidden="true">
-              <p className="font-serif">
-                {(() => {
-                  const n = Math.min(24, Math.floor(daily.original.length / 4) * 4);
-                  return daily.original.slice(0, n) + (daily.original.length > n ? "…" : "");
-                })()}
+        {showTranslation && (
+          <div
+            id="daily-translation"
+            aria-live="polite"
+            className="mt-4 p-3.5 sm:p-4 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-light)]"
+          >
+            {translation ? (
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] italic leading-relaxed">
+                {translation}
               </p>
-            </div>
-
-            <div className="flex-1 min-w-0">
-              <blockquote className="text-sm sm:text-base text-[var(--text-primary)] leading-[1.9] tracking-wide font-serif">
-                &ldquo;{daily.original}&rdquo;
-              </blockquote>
-
-              {showTranslation && (
-                <div
-                  id="daily-translation"
-                  aria-live="polite"
-                  className="mt-4 p-3.5 sm:p-4 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-light)]"
-                >
-                  {translation ? (
-                    <p className="text-xs sm:text-sm text-[var(--text-secondary)] italic leading-relaxed">
-                      {translation}
-                    </p>
-                  ) : loadFailed || translations ? (
-                    // 取不到（离线且未缓存 / 网络错误），或取到的数据里没有这一篇：
-                    // 说明原因并给出重试，原文与「阅读全文」入口始终可用
-                    <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
-                      {loadFailed ? "译文暂时取不到，可能是网络已断开。" : "这一段的译文暂缺。"}
-                      {loadFailed && (
-                        <button
-                          type="button"
-                          onClick={requestTranslations}
-                          className="mx-1 font-medium text-[var(--text-accent)] underline underline-offset-2"
-                        >
-                          重试
-                        </button>
-                      )}
-                      <span>可先进入全文阅读。</span>
-                    </p>
-                  ) : (
-                    <p className="text-xs sm:text-sm text-[var(--text-muted)] italic leading-relaxed">
-                      译文载入中…
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {/* 底部操作栏：响应式换行排布 */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={toggleTranslation}
-                  onPointerEnter={prewarm}
-                  onFocus={prewarm}
-                  onTouchStart={prewarm}
-                  aria-expanded={showTranslation}
-                  aria-controls="daily-translation"
-                  className="text-xs font-medium text-[var(--text-accent)] hover:text-[var(--color-accent-deep)] transition-colors"
-                >
-                  {showTranslation ? "收起译文" : "查看白话译文"}
-                </button>
-                <Link
-                  href={`/chapters/${daily.chapterId}`}
-                  prefetch={false}
-                  className="text-xs text-[var(--text-muted)] hover:text-[var(--text-accent)] transition-colors flex items-center gap-1 shrink-0"
-                >
-                  <span>{daily.chapterTitle}{pNum > 0 ? ` · 第${pNum}节` : ""} · 阅读全文</span>
-                  <svg className="w-3 h-3" fill="none" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
-                  </svg>
-                </Link>
-              </div>
-            </div>
+            ) : loadFailed || translations ? (
+              // 取不到（离线且未缓存 / 网络错误），或取到的数据里没有这一篇：
+              // 说明原因并给出重试，原文与「阅读全文」入口始终可用
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                {loadFailed ? "译文暂时取不到，可能是网络已断开。" : "这一段的译文暂缺。"}
+                {loadFailed && (
+                  <button
+                    type="button"
+                    onClick={requestTranslations}
+                    className="mx-1 font-medium text-[var(--text-accent)] underline underline-offset-2"
+                  >
+                    重试
+                  </button>
+                )}
+                <span>可先进入全文阅读。</span>
+              </p>
+            ) : (
+              <p className="text-xs sm:text-sm text-[var(--text-muted)] italic leading-relaxed">
+                译文载入中…
+              </p>
+            )}
           </div>
+        )}
+
+        {/* 底部操作栏：响应式换行排布 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-auto pt-4 border-t border-[var(--border-color)]">
+          <button
+            type="button"
+            onClick={toggleTranslation}
+            onPointerEnter={prewarm}
+            onFocus={prewarm}
+            onTouchStart={prewarm}
+            aria-expanded={showTranslation}
+            aria-controls="daily-translation"
+            className="text-sm font-medium text-[var(--text-accent)] hover:text-[var(--color-accent-deep)] transition-colors"
+          >
+            {showTranslation ? "收起译文" : "查看白话译文"}
+          </button>
+          <Link
+            href={`/chapters/${daily.chapterId}/#passage-${daily.chapterId}-${pNum}`}
+            prefetch={false}
+            className="text-sm text-[var(--text-secondary)] transition-colors flex items-center gap-1 shrink-0"
+          >
+            <span>阅读原文</span>
+            <svg className="w-3 h-3" fill="none" aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+            </svg>
+          </Link>
         </div>
       </div>
     </section>

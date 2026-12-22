@@ -1,4 +1,10 @@
-import { type ChapterMeta,chaptersMeta } from "@/data/chapters/metadata";
+import { type ChapterMeta, chaptersMeta } from "@/data/chapters/metadata";
+
+export const volumes = [
+  { id: "inner", title: "内篇", count: "七篇", description: "庄周之思，逍遥齐物", art: "bamboo" },
+  { id: "outer", title: "外篇", count: "十五篇", description: "后学阐发，寄意万物", art: "pine" },
+  { id: "misc", title: "杂篇", count: "十一篇", description: "诸家杂说，寓言荟萃", art: "plum" },
+] as const;
 
 export interface Chapter {
   id: string;

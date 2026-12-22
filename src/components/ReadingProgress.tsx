@@ -44,8 +44,8 @@ export default function ReadingProgress() {
   return (
     <>
       {/* Progress bar — sits below sticky nav */}
-      <div className="reading-progress fixed top-14 left-0 right-0 z-50 no-print" aria-hidden="true">
-        <div className="h-[2px] bg-[var(--border-light)]">
+      <div className="reading-progress fixed left-0 right-0 z-40 no-print" aria-hidden="true">
+        <div className="h-[2px]">
           <div
             ref={barRef}
             className="h-full w-0 bg-gradient-to-r from-[var(--text-accent)] via-[var(--color-accent-gold)] to-[var(--text-accent)] transition-[width] duration-200 ease-out"

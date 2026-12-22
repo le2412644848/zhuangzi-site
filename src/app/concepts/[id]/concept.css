@@ -1,0 +1,55 @@
+.concept-leaf {
+  font-family: var(--font-classical);
+  color: var(--book-ink);
+  letter-spacing: .035em;
+  line-height: 1.9;
+}
+.concept-leaf header, .concept-count, .concept-leaf nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem 1.15rem;
+}
+.concept-leaf header { justify-content: space-between; font-size: .95rem; margin-top: -1rem; }
+.concept-leaf .collection-heading { margin: .45rem 0; padding-top: .75rem; line-height: 1.4; }
+.concept-leaf .collection-heading p { font-size: 1rem; }
+.concept-leaf :is(summary, a) { min-height: 44px; color: var(--text-accent); }
+.concept-leaf summary { padding-block: .6rem; }
+.concept-leaf :is(summary, a):hover { color: var(--seal); }
+.concept-leaf a:not(.concept-example, .concept-study a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+}
+.concept-leaf details p { margin-bottom: .85rem; }
+.concept-text {
+  border-block: 3px double var(--border-strong);
+  padding-block: 1.5rem .75rem;
+  margin: 1rem 0;
+}
+.concept-text h2 { font-size: 1.4rem; font-weight: 650; }
+.concept-count { color: var(--seal); gap: .25rem 2rem; margin: .4rem 0; }
+.concept-count a, .concept-count + p, .concept-study p { color: var(--text-secondary); font-size: .92rem; }
+.concept-text h3 { margin-top: 1.5rem; font-size: .92rem; letter-spacing: .18em; color: var(--text-secondary); }
+.concept-example {
+  display: grid;
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: .45rem;
+  padding: 1.1rem .4rem;
+  border-bottom: 1px solid var(--border-light);
+}
+.concept-example small, .concept-study small { font-size: .95rem; }
+.concept-example blockquote { color: var(--book-ink); font-size: 1.1rem; }
+.concept-example mark { color: var(--seal); background: var(--hover-bg); }
+.concept-leaf nav { margin-top: .9rem; font-size: .95rem; }
+.concept-leaf nav span { color: var(--text-secondary); }
+.concept-study { border-bottom: 1px solid var(--border-color); padding-bottom: .55rem; }
+.concept-study details { padding-left: .75rem; border-top: 1px solid var(--border-light); }
+.concept-study a { display: block; padding: .7rem; }
+.concept-study small { padding-right: .7rem; color: var(--seal); }
+@media (max-width: 680px) {
+  .concept-example { grid-template-columns: 1fr; }
+  .concept-leaf nav { gap: .2rem .65rem; }
+}

@@ -1,0 +1,57 @@
+.word-leaf { max-width: 56rem; font-variant-numeric: tabular-nums; }
+.word-tools, .word-tools form, .word-detail header, .word-detail footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .9rem 1.4rem;
+}
+.word-tools { justify-content: space-between; }
+.word-tools form { flex: 1 1 22rem; max-width: 29rem; flex-wrap: nowrap; gap: .4rem; }
+.word-tools input {
+  min-width: 0;
+  flex: 1;
+  padding-inline: .8rem;
+  background: var(--bg-card);
+  border-radius: 3px;
+  border: var(--line);
+}
+.word-tools input::placeholder { font-size: .9rem; }
+.word-rule, .word-detail > p {
+  margin: 1rem 0 1.75rem;
+  font-size: .93rem;
+  color: var(--text-secondary);
+  line-height: 1.9;
+}
+.word-list { width: 100%; margin: 1rem 0; text-align: right; line-height: 1.7; }
+.word-list th { font-weight: 500; }
+.word-list tr { border-bottom: 1px solid var(--border-light); }
+.word-list thead tr { border-block: var(--line); }
+.word-list thead th { color: var(--text-secondary); font-size: .94rem; padding-block: .6rem; }
+.word-list th:first-child { text-align: left; }
+.word-list td { width: 16%; }
+.word-list td:first-of-type { color: var(--seal); }
+.word-list tbody tr { position: relative; }
+.word-list tbody tr:hover { background: var(--hover-bg); }
+.word-list a { display: flex; align-items: center; letter-spacing: .1em; }
+.word-list a::after { content: ""; position: absolute; inset: 0; }
+.word-detail { border-block: 3px double var(--border-strong); padding: 1.35rem 2%; }
+.word-detail h2 { font-weight: 650; font-size: 1.65rem; }
+.word-detail header p { color: var(--seal); font-size: 1.07rem; letter-spacing: .04em; }
+.word-detail footer { margin-top: 1.5rem; }
+.word-spread { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0 6%; }
+.word-spread a {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr 4.3rem 3.6rem;
+  align-items: center;
+  gap: .33rem;
+  text-align: right;
+  border-bottom: 1px solid var(--border-light);
+}
+.word-spread span:first-child { text-align: left; }
+.word-spread i { background: var(--hover-bg); }
+.word-spread b { display: block; min-width: 2px; height: .35rem; background: var(--text-accent); }
+.word-spread a:hover b { background: var(--seal); }
+@media (max-width: 660px) {
+  .word-tools form { max-width: none; }
+  .word-list td { width: 18%; }
+}

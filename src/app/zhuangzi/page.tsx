@@ -119,7 +119,7 @@ export default function ZhuangziPage() {
         <div className="flex flex-wrap justify-center gap-3">
           <Link href="/reading-path"
             className="px-5 py-2 text-sm rounded-full bg-[var(--text-accent)] text-white hover:opacity-90 transition-opacity">
-            个性化阅读路径 →
+            今日如何读庄子 →
           </Link>
           <Link href="/chapters"
             className="px-5 py-2 text-sm rounded-full border border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[var(--text-accent)] transition-colors">

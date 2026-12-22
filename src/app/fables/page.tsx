@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import CollectionHeading from "@/components/CollectionHeading";
+import CollectionJsonLd from "@/components/CollectionJsonLd";
 import FilterableList from "@/components/FilterableList";
 import fablesData from "@/data/fables.json";
+import { passageHref } from "@/lib/passage-number";
 import { buildPageMetadata, canonicalUrl, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const TITLE = "寓言故事";
@@ -22,6 +25,7 @@ interface Fable {
   chapter: string;
   chapterId: string;
   passageId: string;
+  anchor: string;
   summary: string;
   moral: string;
   keywords: string[];
@@ -32,9 +36,6 @@ const fables = (fablesData as { fables: Fable[] }).fables;
 const keywordOptions = Array.from(new Set(fables.flatMap((f) => f.keywords)))
   .sort()
   .map((k) => ({ value: k, count: fables.filter((f) => f.keywords.includes(k)).length }));
-
-const fableHref = (f: Fable) =>
-  f.passageId ? `/chapters/${f.chapterId}#passage-${f.passageId}` : `/chapters/${f.chapterId}`;
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -54,7 +55,7 @@ const jsonLd = {
           "@type": "ListItem",
           position: i + 1,
           name: f.name,
-          url: canonicalUrl(`/chapters/${f.chapterId}`),
+          url: SITE_URL + passageHref(f.chapterId, f.passageId),
         })),
       },
     },
@@ -71,51 +72,35 @@ const jsonLd = {
 export default function FablesPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      {/* Header */}
-      <div className="text-center mb-10">
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-[0.04em] text-[var(--text-primary)] mb-3">
-          寓言索引
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          庄子寓言，汪洋恣肆，天马行空
-        </p>
-        <div className="ink-divider" />
-      </div>
+      <CollectionJsonLd path={URL_PATH} data={jsonLd} />
+      <CollectionHeading title={TITLE} subtitle="题名与寓意为本站编述，点开故事可核对原文。" art="pine" />
 
       {/* 卡片 server 直出；筛选按钮是唯一的客户端岛 */}
       <FilterableList
         options={keywordOptions}
         total={fables.length}
-        countTemplate="共 {total} 则寓言 · 筛选 {n} 则"
+        countTemplate="共 {n} 则寓言"
         groupLabel="按关键词筛选寓言"
-        barClassName="flex flex-wrap justify-center gap-2 mb-8"
-        buttonClassName="text-xs px-3 py-1.5 rounded-full transition-all"
-        activeClassName="bg-[var(--text-accent)] text-[var(--btn-accent-text,#ffffff)] font-medium"
-        inactiveClassName="tag text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        countClassName="text-center text-xs text-[var(--text-muted)] mb-8"
         listClassName="grid sm:grid-cols-2 gap-4"
       >
         {fables.map((f) => (
           <Link
             key={f.id}
-            href={fableHref(f)}
+            href={passageHref(f.chapterId, f.passageId, f.anchor)}
+            prefetch={false}
             data-keys={f.keywords.join(" ")}
             className="card-interactive group p-5 flex flex-col gap-3"
           >
-            <h2 className="font-serif! text-base font-semibold text-[var(--text-accent)] tracking-wide group-hover:text-[var(--color-accent-deep)] transition-colors">
+            <h2 className="text-xl font-semibold text-[var(--book-ink)] tracking-wide group-hover:text-[var(--seal)] transition-colors">
               {f.name}
             </h2>
-            <p className="text-xs text-[var(--text-primary)] leading-relaxed flex-1">
+            <p className="text-[15px] text-[var(--text-primary)] leading-loose flex-1">
               {f.summary}
             </p>
-            <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] pt-1">
-              <span>{f.chapter}</span>
+            <div className="flex items-baseline gap-2 text-sm text-[var(--text-secondary)] pt-3 border-t border-[var(--border-color)]">
+              <span className="shrink-0 text-[var(--text-accent)]">{f.chapter}</span>
               <span className="opacity-30" aria-hidden="true">·</span>
-              <span className="italic">{f.moral}</span>
+              <span>{f.moral}</span>
             </div>
           </Link>
         ))}

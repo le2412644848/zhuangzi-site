@@ -3,41 +3,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import type { KaojuEntry } from "@/lib/kaoju-utils";
-import { findKaoju } from "@/lib/kaoju-utils";
+import { loadChapterNotes } from "@/lib/chapter-notes";
+import { findKaoju, type KaojuEntry } from "@/lib/kaoju-utils";
 import { renderEmphasis } from "@/lib/markup";
 
-/** 篇级考据（陈鼓应词条）模块级缓存：每个篇只 fetch 一次 */
-const kaojuCache = new Map<string, Promise<KaojuEntry[]>>();
-function loadChapterKaoju(chapterId: string): Promise<KaojuEntry[]> {
-  let p = kaojuCache.get(chapterId);
-  if (!p) {
-    p = fetch(`/data/kaoju/${chapterId}.json`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d?.entries?.chen ?? [])
-      .catch(() => []);
-    kaojuCache.set(chapterId, p);
-  }
-  return p;
-}
-
-const TRIGGER = "button[data-anno]";
+const TRIGGER = ".word-anno[data-anno]";
 const TOOLTIP_ID = "word-tooltip";
 
 interface Active {
-  el: HTMLButtonElement;
+  el: HTMLElement;
   term: string;
   text: string;
 }
 
-function triggerOf(target: EventTarget | null): HTMLButtonElement | null {
-  return target instanceof Element ? target.closest<HTMLButtonElement>(TRIGGER) : null;
+function triggerOf(target: EventTarget | null): HTMLElement | null {
+  return target instanceof Element ? target.closest<HTMLElement>(TRIGGER) : null;
 }
 
 /**
  * 词语注释浮层 —— 全站阅读体验的核心交互。
  *
- * 页面级**单实例**：注释词本身是服务端直出的静态 <button data-anno data-term>
+ * 页面级**单实例**：注释词本身是服务端直出的行内词条 [data-anno]
  * （见 PassageView），本组件在 document 上做事件委托并渲染唯一的浮层。
  * 原实现每个注释词一个客户端岛（逍遥游 66 个、每个 10+ 个 hook），
  * 既拖慢水合，也让每个词的 props 在 RSC 载荷里再传一遍。
@@ -45,9 +31,8 @@ function triggerOf(target: EventTarget | null): HTMLButtonElement | null {
  * 无障碍（WCAG 2.1）保持不变：
  *  - 1.4.13 Content on Hover or Focus：可悬停、可聚焦触发，可 Esc 关闭，
  *    指针移入浮层本身不会关闭（200ms 宽限）。
- *  - 2.1.1 Keyboard：触发器是真正的 <button>，Enter/Space 可切换。
+ *  - 2.1.1 Keyboard：行内词条支持 Enter / Space。
  *  - 4.1.2 Name, Role, Value：aria-expanded / aria-describedby 关联浮层内容。
- *  - 触屏：按钮语义天然支持点击，并有 44px 最小触控高度（见 globals.css）。
  */
 export default function WordTooltipLayer({ chapterId }: { chapterId: string }) {
   const [active, setActive] = useState<Active | null>(null);
@@ -62,19 +47,20 @@ export default function WordTooltipLayer({ chapterId }: { chapterId: string }) {
   const show = active !== null;
   const term = active?.term ?? "";
   const text = active?.text ?? "";
+  const passageId = active?.el.closest('[id^="passage-"]')?.id.slice(8);
 
   // 打开时懒加载篇级考据并在客户端查找命中条目（findKaoju 是纯函数）。
   // 训诂内容因此不进首屏 HTML/RSC 载荷，只在需要时下载。
   useEffect(() => {
-    if (!term) return;
+    if (!term || !passageId) return;
     let cancelled = false;
-    loadChapterKaoju(chapterId).then((entries) => {
-      if (!cancelled) setKaoju(findKaoju(entries, term));
+    loadChapterNotes(chapterId).then((data) => {
+      if (!cancelled) setKaoju(findKaoju(data?.passages[passageId]?.chen, term));
     });
     return () => {
       cancelled = true;
     };
-  }, [chapterId, term]);
+  }, [chapterId, passageId, term, active?.el]);
 
   // 激活注词时派发自定义事件，供宽屏左侧「宋刻眉批笺注栏」实时响应联动
   useEffect(() => {
@@ -146,7 +132,7 @@ export default function WordTooltipLayer({ chapterId }: { chapterId: string }) {
   }, [cancelClose, closeNow]);
 
   const open = useCallback(
-    (el: HTMLButtonElement) => {
+    (el: HTMLElement) => {
       cancelClose();
       updatePosition(el);
       const prev = activeRef.current;
@@ -162,7 +148,7 @@ export default function WordTooltipLayer({ chapterId }: { chapterId: string }) {
       openedAtRef.current = performance.now();
       setShowAll(false);
       // 同一个词的另一处出现：考据按词查找，查找 effect 不会重跑，不能清空
-      if (prev?.term !== next.term) setKaoju(undefined);
+      if (prev?.el !== next.el) setKaoju(undefined);
       setActive(next);
     },
     [cancelClose, updatePosition]
@@ -196,12 +182,21 @@ export default function WordTooltipLayer({ chapterId }: { chapterId: string }) {
         openedAtRef.current = 0; // 由 click 打开的，下一次 click 立即可关
       }
     };
+    const onActivate = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const el = triggerOf(e.target);
+      if (!el) return;
+      e.preventDefault();
+      if (!e.repeat) el.click();
+    };
+    document.addEventListener("keydown", onActivate);
     document.addEventListener("mouseover", onOver);
     document.addEventListener("mouseout", onOut);
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
     document.addEventListener("click", onClick);
     return () => {
+      document.removeEventListener("keydown", onActivate);
       document.removeEventListener("mouseover", onOver);
       document.removeEventListener("mouseout", onOut);
       document.removeEventListener("focusin", onFocusIn);

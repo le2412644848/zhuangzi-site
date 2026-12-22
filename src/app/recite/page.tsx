@@ -19,6 +19,7 @@ const quotes: Quote[] = quotesData.quotes.map((q) => ({
   text: q.text,
   chapter: q.chapter,
   chapterId: q.chapterId,
+  passageId: q.passageId,
   theme: q.theme,
   explanation: q.explanation,
   translation: q.translation,

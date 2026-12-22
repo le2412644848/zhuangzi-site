@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import CollectionHeading from "@/components/CollectionHeading";
+import CollectionJsonLd from "@/components/CollectionJsonLd";
 import FilterableList from "@/components/FilterableList";
 import quotesData from "@/data/quotes.json";
+import { passageHref, passageLabel } from "@/lib/passage-number";
 import { buildPageMetadata, canonicalUrl, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const TITLE = "名句精选";
@@ -45,15 +48,13 @@ const quotesJsonLd = {
             "@type": "Quotation",
             "@id": `${canonicalUrl(URL_PATH)}#${q.id}`,
             text: q.text,
-            inLanguage: "zh-Hant",
+            inLanguage: "zh-Hans",
             about: q.theme,
             description: q.explanation,
-            spokenByCharacter: { "@type": "Person", name: "庄子" },
             isBasedOn: {
               "@type": "Chapter",
-              "@id": `${canonicalUrl(`/chapters/${q.chapterId}`)}#chapter`,
               name: q.chapter,
-              url: canonicalUrl(`/chapters/${q.chapterId}`),
+              url: SITE_URL + passageHref(q.chapterId, q.passageId),
             },
           },
         })),
@@ -89,20 +90,8 @@ export default function QuotesPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
       {/* 名句用 Quotation 类型标注，并通过 isBasedOn 指回所属篇章 */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(quotesJsonLd) }}
-      />
-      {/* Header */}
-      <div className="text-center mb-10">
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-[0.04em] text-[var(--text-primary)] mb-3">
-          名句精选
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          按主题分类，品味庄子哲思
-        </p>
-        <div className="ink-divider" />
-      </div>
+      <CollectionJsonLd path={URL_PATH} data={quotesJsonLd} />
+      <CollectionHeading title={TITLE} subtitle="按主题读名句，点击篇名回到原文。" art="plum" />
 
       {/* 卡片 server 直出（每句带锚点：章节页原文的名句标记跳转目标）；主题筛选是唯一的客户端岛 */}
       <FilterableList
@@ -110,46 +99,38 @@ export default function QuotesPage() {
         total={quotes.length}
         countTemplate="共 {n} 句"
         groupLabel="按主题筛选名句"
-        barClassName="flex flex-wrap justify-center gap-2 mb-10"
-        buttonClassName="text-xs px-3 py-1.5 rounded-full transition-all"
-        activeClassName="bg-[var(--text-accent)] text-[var(--btn-accent-text,#ffffff)] border-[var(--text-accent)] font-medium"
-        inactiveClassName="tag text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        countClassName="text-center text-xs text-[var(--text-muted)] mb-8"
-        listClassName="flex flex-col gap-4"
+        listClassName="quote-list flex flex-col gap-5"
       >
         {quotes.map((q) => (
           <div
             key={q.id}
             id={q.id}
             data-keys={q.theme}
-            className="card p-5 sm:p-6 hover:-translate-y-0.5 transition-transform scroll-mt-20"
+            className="card p-5 sm:p-7"
           >
             <div className="flex items-center justify-between mb-3">
               <Link
-                href={
-                  q.passageId
-                    ? `/chapters/${q.chapterId}#passage-${q.passageId}`
-                    : `/chapters/${q.chapterId}`
-                }
-                className="text-xs font-medium text-[var(--text-accent)] tracking-[0.06em] inline-block hover:text-[var(--color-accent-deep)] transition-colors"
+                href={passageHref(q.chapterId, q.passageId, q.text)}
+                prefetch={false}
+                className="text-sm font-medium text-[var(--seal)] tracking-widest hover:underline underline-offset-4"
               >
-                {q.chapter}
+                {q.chapter} · {passageLabel(q.chapterId, q.passageId)}
               </Link>
               <span className="tag">{q.theme}</span>
             </div>
-            <blockquote className="text-sm sm:text-base text-[var(--text-primary)] leading-[1.9] tracking-wide font-serif mb-4">
-              &ldquo;{q.text}&rdquo;
+            <blockquote className="text-lg sm:text-xl leading-[1.9] tracking-wide mb-4">
+              {q.text}
             </blockquote>
             {q.translation && (
               <p className="text-sm text-[var(--text-secondary)] leading-[1.9] pl-3 border-l-2 border-[var(--border-light)] mb-3">
                 {q.translation}
               </p>
             )}
-            <p className="text-xs text-[var(--text-secondary)] leading-relaxed mb-3">
-              <span className="font-medium text-[var(--text-accent)]">解读</span>　{q.explanation}
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-3">
+              <span className="font-medium text-[var(--text-accent)]">本站解读</span>　{q.explanation}
             </p>
             {q.usage && (
-              <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                 <span className="font-medium text-[var(--text-accent)]">今日适用</span>　{q.usage}
               </p>
             )}

@@ -3,45 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-interface ChapterMetaLite {
-  id: string;
-  title: string;
-  category: string;
-  passageCount: number;
-}
+type Catalog = Pick<typeof import("@/lib/catalog-search"), "catalogMatches">;
 
-interface QuoteLite {
-  id: string;
-  text: string;
-  chapter: string;
-  theme: string;
-}
-
-interface Suggestion {
-  id: string;
-  type: "chapter" | "quote";
-  label: string;
-  sub: string;
-  href: string;
-}
-
-/**
- * 搜索框 —— 带即时联想（对标古诗文网：输入即出篇名/名句建议）。
- *
- * 联想数据（33 篇元数据 + 44 条名句）刻意做成**聚焦/输入时才动态
- * import 的异步 chunk**：曾尝试静态引入，把共享 JS 基线从 195KB
- * 抬到 220KB —— 本组件出现在首页/404/搜索页，静态数据会被并进
- * 共享包。回车仍走 /search 全文检索。
- *
- * `initialValue`：/search?q=… 打开时把词回显进输入框（视觉复审 N3），
- * 分享链接打开后用户能看到当前词、可直接改词。
- */
-export default function SearchBar({ compact = false, initialValue = "" }: { compact?: boolean; initialValue?: string }) {
+// 结果页复用已经载入的题名索引，首页与 404 则在首次聚焦后再取。
+export default function SearchBar({ compact = false, initialValue = "", initialCatalog = null }: {
+  compact?: boolean; initialValue?: string; initialCatalog?: Catalog | null;
+}) {
   const [query, setQuery] = useState(initialValue);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [chapters, setChapters] = useState<ChapterMetaLite[]>([]);
-  const [quotes, setQuotes] = useState<QuoteLite[]>([]);
+  const [catalog, setCatalog] = useState<Catalog | null>(initialCatalog);
   const router = useRouter();
   const dataRequested = useRef(false);
   // useId：同页出现多个搜索框时 listbox / option 的 id 不冲突
@@ -61,60 +32,15 @@ export default function SearchBar({ compact = false, initialValue = "" }: { comp
 
   /** 首次聚焦/输入时才拉取联想数据（异步 chunk，不进首屏包） */
   const ensureData = () => {
-    if (dataRequested.current) return;
+    if (catalog || dataRequested.current) return;
     dataRequested.current = true;
-    void Promise.all([
-      import("@/data/chapters/metadata"),
-      import("@/data/quotes.json"),
-    ]).then(([meta, q]) => {
-      setChapters(
-        meta.chaptersMeta.map((c) => ({
-          id: c.id,
-          title: c.title,
-          category: c.category,
-          passageCount: c.passageCount,
-        }))
-      );
-      setQuotes((q.default as { quotes: QuoteLite[] }).quotes);
-    }).catch(() => {
+    void import("@/lib/catalog-search").then(setCatalog).catch(() => {
       // 联想失败不阻塞搜索
       dataRequested.current = false;
     });
   };
 
-  const suggestions = useMemo<Suggestion[]>(() => {
-    const q = query.trim();
-    if (!q || chapters.length === 0) return [];
-    const out: Suggestion[] = [];
-
-    for (const ch of chapters) {
-      if (ch.title.includes(q)) {
-        out.push({
-          id: `ch-${ch.id}`,
-          type: "chapter",
-          label: ch.title,
-          sub: `${ch.category} · ${ch.passageCount} 节`,
-          href: `/chapters/${ch.id}`,
-        });
-      }
-      if (out.filter((s) => s.type === "chapter").length >= 3) break;
-    }
-
-    for (const q2 of quotes) {
-      if (out.length >= 6) break;
-      if (q2.text.includes(q) || q2.theme.includes(q)) {
-        out.push({
-          id: `qt-${q2.id}`,
-          type: "quote",
-          label: q2.text.length > 22 ? `${q2.text.slice(0, 22)}…` : q2.text,
-          sub: `《${q2.chapter}》 · ${q2.theme}`,
-          href: `/quotes#${q2.id}`,
-        });
-      }
-    }
-
-    return out;
-  }, [query, chapters, quotes]);
+  const suggestions = useMemo(() => catalog?.catalogMatches(query).slice(0, 6) ?? [], [query, catalog]);
 
   const go = (href: string) => {
     setOpen(false);
@@ -124,12 +50,12 @@ export default function SearchBar({ compact = false, initialValue = "" }: { comp
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const picked = activeIndex >= 0 ? suggestions[activeIndex] : undefined;
+    const picked = open && activeIndex >= 0 ? suggestions[activeIndex] : undefined;
     if (picked) {
       go(picked.href);
     } else if (query.trim()) {
       setOpen(false);
-      router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+      router.push(`/search/?q=${encodeURIComponent(query.trim())}`);
     }
   };
 
@@ -139,10 +65,10 @@ export default function SearchBar({ compact = false, initialValue = "" }: { comp
     if (!open || suggestions.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((i) => (i + 1) % suggestions.length);
+      setActiveIndex((activeIndex + 1) % suggestions.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActiveIndex((i) => (i - 1 + suggestions.length) % suggestions.length);
+      setActiveIndex(activeIndex <= 0 ? suggestions.length - 1 : activeIndex - 1);
     } else if (e.key === "Escape") {
       setOpen(false);
       setActiveIndex(-1);
@@ -150,6 +76,11 @@ export default function SearchBar({ compact = false, initialValue = "" }: { comp
   };
 
   const showList = open && suggestions.length > 0;
+  useEffect(() => {
+    if (showList && activeIndex >= 0) {
+      document.getElementById(`${uid}-opt-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeIndex, showList, uid]);
 
   return (
     <form
@@ -193,15 +124,14 @@ export default function SearchBar({ compact = false, initialValue = "" }: { comp
             ensureData();
             setOpen(true);
           }}
-          onBlur={() => setOpen(false)}
+          onBlur={() => { setOpen(false); setActiveIndex(-1); }}
           onKeyDown={handleKeyDown}
-          placeholder="搜索《庄子》原文…"
-          aria-label="搜索《庄子》原文"
+          placeholder="查原文、篇名、寓言、概念…"
+          aria-label="搜索《庄子》原文、篇名、寓言、名句和概念"
           className="w-full pl-11 pr-12 py-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)]/90 backdrop-blur-md text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--text-accent)]/20 focus:border-[var(--text-accent)]/40 transition-all shadow-[0_8px_30px_rgba(35,28,20,0.06)]"
         />
 
-        {/* Cmd+K badge */}
-        <button
+        {compact ? <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent("zhuangzi:open-command-palette"))}
           aria-label="打开万能命令台 (⌘K)"
@@ -209,7 +139,7 @@ export default function SearchBar({ compact = false, initialValue = "" }: { comp
           className="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium border border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-muted)] hover:text-[var(--text-accent)] hover:border-[var(--text-accent)]/40 hover:bg-[var(--hover-bg)] transition-colors cursor-pointer"
         >
           ⌘K
-        </button>
+        </button> : <button type="submit" className="catalog-submit">检索</button>}
       </div>
 
       {/* Suggestions dropdown */}
@@ -238,27 +168,26 @@ export default function SearchBar({ compact = false, initialValue = "" }: { comp
             >
               <span
                 className={`shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium tracking-wider ${
-                  s.type === "chapter"
+                  s.kind === "篇名"
                     ? "bg-[var(--text-accent)]/10 text-[var(--text-accent)]"
                     : "bg-[var(--color-accent-gold)]/10 text-[var(--color-accent-gold)]"
                 }`}
-                aria-hidden="true"
               >
-                {s.type === "chapter" ? "篇" : "句"}
+                {s.kind}
               </span>
               <span className="flex-1 min-w-0">
                 <span className="block text-sm text-[var(--text-primary)] font-serif truncate">
-                  {s.label}
+                  {s.title}
                 </span>
                 <span className="block text-xs text-[var(--text-muted)] truncate">
-                  {s.sub}
+                  {s.detail}
                 </span>
               </span>
             </li>
           ))}
           <li role="presentation" className="px-4 pt-1.5 pb-0.5 border-t border-[var(--border-light)] mt-1">
             <span className="text-xs text-[var(--text-muted)]">
-              回车查看「{query.trim()}」全文检索结果 →
+              回车查看「{query.trim()}」全部结果 →
             </span>
           </li>
         </ul>

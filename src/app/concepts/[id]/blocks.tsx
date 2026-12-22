@@ -1,26 +1,21 @@
-import { StaticConceptTag } from "@/components/ConceptTag";
+import SourceExcerpt from "@/components/SourceExcerpt";
 import { chapters } from "@/data/chapters";
-import { passageNumber } from "@/data/chapters/metadata";
 import { concepts } from "@/data/concepts";
+import { chapterTitles } from "@/lib/chapter-lookup";
 import type { Concept } from "@/lib/chapters";
+import { conceptExamples } from "@/lib/concordance-data";
+import { deskHref } from "@/lib/desk";
+import { frequencyHref, literalSearchHref } from "@/lib/frequency";
+import { passageHref, passageLabel } from "@/lib/passage-number";
 import { canonicalUrl, SITE_URL } from "@/lib/site";
 import { internalHref, jsonLdString, renderStatic } from "@/lib/static-html";
 
 export const conceptBlocksSrc = (id: string) => `/concepts/${id}/blocks.json`;
 
-function relatedPassagesOf(concept: Concept) {
-  return chapters.flatMap((ch) =>
-    ch.passages
-      .filter((p) => p.concepts.includes(concept.id))
-      .map((p) => ({ chapter: ch, passage: p }))
-  );
-}
-
 export function conceptJsonLd(concept: Concept): string {
   const conceptUrl = canonicalUrl(`/concepts/${concept.id}`);
-  // 该概念在原文中出现的篇章，给搜索引擎一条实体→文本的关联。
-  // 按篇去重：同一篇的多个段落此前会输出重复的 Chapter 条目。
-  const subjectChapters = [...new Map(relatedPassagesOf(concept).map((rp) => [rp.chapter.id, rp.chapter])).values()];
+  const { samples } = conceptExamples(concept);
+  const subjectChapters = [...new Set(samples.map(({ row }) => row.chapterId))];
   return jsonLdString({
     "@context": "https://schema.org",
     "@graph": [
@@ -38,10 +33,10 @@ export function conceptJsonLd(concept: Concept): string {
         },
         url: conceptUrl,
         mainEntityOfPage: { "@type": "WebPage", "@id": conceptUrl },
-        subjectOf: subjectChapters.slice(0, 10).map((ch) => ({
+        subjectOf: subjectChapters.map((id) => ({
           "@type": "Chapter",
-          name: ch.title,
-          url: canonicalUrl(`/chapters/${ch.id}`),
+          name: chapterTitles[id],
+          url: canonicalUrl(`/chapters/${id}/text`),
         })),
       },
       {
@@ -59,122 +54,79 @@ export function conceptJsonLd(concept: Concept): string {
 
 /** 概念页正文（纯静态；站内链接为普通 <a>，由 StaticBlock 委托 SPA 导航） */
 export function conceptBlocks(concept: Concept): Record<string, string> {
-  const relatedPassages = relatedPassagesOf(concept);
+  const { samples, curated, total, matches, chapters: byChapter } = conceptExamples(concept);
+  const study = chapters.map((ch) => ({
+    id: ch.id, title: ch.title, passages: ch.passages.filter((p) => p.concepts.includes(concept.id)),
+  })).filter((ch) => ch.passages.length);
   const relatedConcepts = concept.relatedConcepts
     .map((cid) => concepts.find((c) => c.id === cid))
-    .filter((c): c is Concept => Boolean(c));
+    .filter((c): c is Concept => !!c && c.id !== concept.id);
 
   const body = renderStatic(
-    <>
-        {/* Header */}
-        <div className="mb-10">
-          <a
-            href={internalHref("/concepts")}
-            className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-accent)] transition-colors"
-          >
-            ← 全部概念
+    <article className="concept-leaf" data-inquiry-copy="">
+      <header>
+        <a href={internalHref("/concepts")}>← 全部概念</a>
+        <a href={`/search/?q=${encodeURIComponent(concept.name)}`}>会通检索 →</a>
+      </header>
+      <div className="collection-heading bamboo">
+        <h1>{concept.name}</h1>
+        <p>{concept.summary}</p>
+      </div>
+      <details>
+        <summary>概念解读 · 本站导读</summary>
+        {concept.description?.split("\n\n").map((para, i) => <p key={i}>{para}</p>)}
+      </details>
+      <section className="concept-text">
+        <h2>全本字面用例</h2>
+        <p className="concept-count">
+          {`${total} 次 · ${matches.length} 段 · ${byChapter.size} 篇`}
+          {!!total && <a href={frequencyHref(concept.name, "full")}>看逐篇分布 →</a>}
+        </p>
+        <p>{total
+          ? "只计简繁合并后的连续字词，不代表每一处都取此义。"
+          : `正文未连用「${concept.name}」。下列是编者选来理解这一概念的原句，不作字面命中。`}</p>
+        <h3>{curated ? "编者选句" : "原文摘示"}</h3>
+        {samples.map(({ row, phrase }) => (
+          <a className="concept-example" key={row.passageId} href={passageHref(row.chapterId, row.passageId, phrase)}>
+            <small>{`《${chapterTitles[row.chapterId]}》${passageLabel(row.chapterId, row.passageId)}`}</small>
+            <blockquote>
+              <SourceExcerpt original={row.original} source={row.source} phrase={phrase} before={16} after={30} />
+            </blockquote>
           </a>
-
-          <h1 className="mt-4 text-3xl sm:text-4xl font-bold tracking-wider text-[var(--text-accent)]">
-            {concept.name}
-          </h1>
-
-          <p className="mt-4 text-sm text-[var(--text-secondary)] leading-relaxed max-w-2xl">
-            {concept.summary}
-          </p>
-
-          {concept.description && (
-            <div className="mt-6 text-sm text-[var(--text-primary)] leading-relaxed space-y-2 max-w-2xl">
-              {concept.description.split('\n\n').map((para, i) => (
-                <p key={i}>{para}</p>
-              ))}
-            </div>
-          )}
-
-          {/* Related concepts */}
-          {relatedConcepts.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              <span className="text-xs text-[var(--text-secondary)] self-center">
-                关联概念：
-              </span>
-              {relatedConcepts.map((rc) =>
-                rc ? (
-                  <StaticConceptTag
-                    key={rc.id}
-                    conceptId={rc.id}
-                    name={rc.name}
-                    size="sm"
-                  />
-                ) : null
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Related passages */}
-        <section>
-          <h2 className="text-lg font-medium mb-6 tracking-wide">
-            相关段落
-            <span className="text-sm text-[var(--text-secondary)] ml-2 font-normal">
-              ({relatedPassages.length} 段)
-            </span>
-          </h2>
-
-          {relatedPassages.length === 0 ? (
-            <p className="text-sm text-[var(--text-secondary)] italic">
-              暂无相关段落。
-            </p>
-          ) : (
-            <div className="space-y-6">
-              {relatedPassages.map(({ chapter, passage }, idx) => (
-                <div
-                  key={`${chapter.id}-${passage.id}`}
-                  className={`p-4 sm:p-5 rounded-lg border border-[var(--border-light)] bg-[var(--bg-card)] ${idx >= 2 ? "cv-auto" : ""}`}
-                >
-                  <a
-                    href={internalHref(`/chapters/${chapter.id}#passage-${passage.id}`)}
-                    className="text-sm font-medium text-[var(--text-accent)] hover:underline"
-                  >
-                    {chapter.title} · 第 {passageNumber(chapter.id, passage.id) ?? "?"} 节
-                  </a>
-                  <p className="mt-2 text-sm text-[var(--text-primary)] leading-relaxed original-text">
-                    {passage.original.length > 200
-                      ? passage.original.slice(0, 200) + "…"
-                      : passage.original}
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--text-secondary)] italic">
-                    {passage.translation.length > 150
-                      ? passage.translation.slice(0, 150) + "…"
-                      : passage.translation}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* In which chapters */}
-        <section className="mt-12 cv-auto">
-          <h2 className="text-lg font-medium mb-4 tracking-wide">
-            出现篇章
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {concept.relatedChapters.map((chId) => {
-              const ch = chapters.find((c) => c.id === chId);
-              if (!ch) return null;
-              return (
-                <a
-                  key={chId}
-                  href={internalHref(`/chapters/${chId}`)}
-                  className="px-3 py-1.5 rounded border border-[var(--border-color)] text-sm text-[var(--text-secondary)] hover:text-[var(--text-accent)] hover:border-[var(--text-accent)] transition-colors"
-                >
-                  {ch.title}
+        ))}
+        <nav>
+          {!!total && <a href={literalSearchHref(concept.name, "full")}>{`查全部 ${matches.length} 段 →`}</a>}
+          {samples.length > 1 && <a href={deskHref(samples.map(({ row }) => row.passageId))}>并排对读选句 →</a>}
+        </nav>
+      </section>
+      {study.length > 0 && (
+        <details className="concept-study">
+          <summary>{`编辑关联 · 精读 ${study.reduce((n, ch) => n + ch.passages.length, 0)} 节`}</summary>
+          <p>按旧录的思想标签归入，不一定出现题中原字。展开篇名可逐节回读原文及参考译注。</p>
+          {study.map((ch) => (
+            <details key={ch.id}>
+              <summary>{`《${ch.title}》 · ${ch.passages.length} 节`}</summary>
+              {ch.passages.map((p) => (
+                <a key={p.id} href={passageHref(ch.id, p.id)}>
+                  <small>{passageLabel(ch.id, p.id)}</small>
+                  {Array.from(p.original).slice(0, 48).join("")}{Array.from(p.original).length > 48 && "…"}
                 </a>
-              );
-            })}
-          </div>
-        </section>
-    </>
+              ))}
+            </details>
+          ))}
+        </details>
+      )}
+      <nav aria-label="相关概念">
+        <span>相关概念</span>
+        {relatedConcepts.map((c) => <a key={c.id} href={`/concepts/${c.id}/`}>{c.name}</a>)}
+      </nav>
+      <nav aria-label="延伸阅读">
+        <span>延伸阅读</span>
+        {concept.relatedChapters.map((id) =>
+          <a key={id} href={passageHref(id, `${id}-t1`)}>{chapterTitles[id]}</a>
+        )}
+      </nav>
+    </article>
   );
   return { body };
 }

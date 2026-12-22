@@ -17,22 +17,23 @@ export default function ChatFab() {
   const [ChatWithZhuangzi, load] = useLazyComponent(loadChat);
 
   useEffect(() => {
+    const open = () => {
+      setForceOpen(true);
+      setActivated(true);
+      load();
+    };
     const handleAskSelection = (e: Event) => {
-      const customEvent = e as CustomEvent<{ text: string; chapterTitle: string }>;
-      if (customEvent.detail?.text) {
-        const { text, chapterTitle } = customEvent.detail;
-        const q = chapterTitle
-          ? `请结合《庄子·${chapterTitle}》的语境，为我深入解读这句原文的微言大义：「${text}」`
-          : `请结合《庄子》的语境，为我深入解读这句原文的微言大义：「${text}」`;
-        setInitialQuestion(q);
-        setForceOpen(true);
-        setActivated(true);
-        load();
+      const question = (e as CustomEvent<{ question: string }>).detail?.question;
+      if (question) {
+        setInitialQuestion(question);
+        open();
       }
     };
 
+    window.addEventListener("zhuangzi:open-chat", open);
     window.addEventListener("zhuangzi:ask-selection", handleAskSelection);
     return () => {
+      window.removeEventListener("zhuangzi:open-chat", open);
       window.removeEventListener("zhuangzi:ask-selection", handleAskSelection);
     };
   }, [load]);

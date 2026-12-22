@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { breadcrumbJsonLd } from "@/lib/breadcrumb-jsonld";
+import { LANDSCAPE_KEY } from "@/lib/landscapes";
 import { buildPageMetadata, CONTENT_LAST_MODIFIED } from "@/lib/site";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -13,9 +14,19 @@ export const metadata: Metadata = buildPageMetadata({
 
 const LOCAL_DATA = [
   { key: "siteTheme", what: "配色主题选择（宣纸/竹简/墨韵/青花/夜读）" },
-  { key: "readingProgress", what: "各篇阅读进度与最近阅读时间" },
-  { key: "bookmarks", what: "你收藏的段落" },
-  { key: "annotations", what: "你为段落所写的个人批注" },
+  { key: LANDSCAPE_KEY, what: "手选的首页山水。选回「随时令」即移除此项，按本机月份换景，不读取地理位置" },
+  { key: "readingSettings", what: "字号、行距与版心宽度" },
+  { key: "verticalMode", what: "横排或竖排" },
+  { key: "zhuangzi-jiazhu-mode", what: "双行夹注偏好" },
+  { key: "reading_history", what: "每篇最近浏览的读本与时间，兼读旧版 zhuangzi-reading-history。清除最近浏览不会移除书签和读毕记录" },
+  { key: "zhuangzi-reading-progress", what: "全本和精读分别保存的续读点、研读日期与读毕标记" },
+  { key: "zhuangzi-bookmarks", what: "你收藏的段落" },
+  { key: "zhuangzi-annotations", what: "个人批注及修改前的旧稿，删除批注时一并移除旧稿" },
+  { key: "zhuangzi-desk", what: "最近主动放上书案的段号，新会话可接着对读。清空案面不删除札记" },
+  { key: "zhuangzi-desk-notes:*", what: "共同札记及旧稿。各标签页分别写入，按段落组合合并，随书斋备份。兼读旧键 zhuangzi-desk-notes" },
+  { key: "zhuangzi-highlights", what: "原文、参考译文的圈点及选字位置。新圈点不再追加到手记，旧批注文字不自动删改" },
+  { key: "recite_stats", what: "名句背诵的完成数、全对数与连续答对数" },
+  { key: "translate_stats", what: "翻译挑战的尝试次数与累计得分" },
   { key: "deepseek_key", what: "你自备的 DeepSeek API Key（仅用于 AI 问答功能）" },
 ];
 
@@ -65,8 +76,21 @@ export default function PrivacyPage() {
           <p className="text-[var(--text-secondary)]">
             本站是一个静态的古籍阅读站：没有账号系统，没有后端数据库，
             也不在服务器上保存任何与你个人相关的数据。
-            你的阅读记录、收藏与批注全部只存在于你自己浏览器的
-            localStorage 中，换设备或清空浏览器数据即会消失。
+            阅读记录、收藏与批注只保存在当前浏览器的 localStorage 中，不会自动同步到其他设备。
+            清空站点数据会丢失这些记录，请先在<Link href="/bookmarks/" className="underline" prefetch={false}>书斋</Link>导出备份。
+            段落批注、问读回答和对读札记的未存草稿、各标签页自己的选段和检索命中的字位暂存于 sessionStorage，不写入书斋或备份。保存或清空输入后移除对应草稿。
+            对读台的原文链接只含段号，不带札记。定制读法在浏览器内生成，不调用 AI。
+          </p>
+          <p className="mt-3 text-[var(--text-secondary)]">
+            <Link className="underline" href="/report/" prefetch={false}>私人手卷</Link>与
+            <Link className="underline" href="/report/#almanac" prefetch={false}>思想年鉴</Link>
+            每次打开时从现有记录整理，不另存活动日志。研读按日去重，不统计在线时长。
+            概念来自你收藏或批注的段落及其对读标签，不分析手记内容，也不发给 AI。
+            删除眉批时，年鉴中的相关文字与旧稿也会消失。查看出处时，浏览器历史项会记住卷页、年份和展开位置，方便返回，不包含手记正文。
+          </p>
+          <p className="mt-3 text-[var(--text-secondary)]">
+            导出的备份、同步码和同步链接含个人记录、圈点及旧稿，未经加密，请勿公开。合入前可预览，确认后按保存时间保留同段各稿。共享批注链接只含选定的一稿。
+            新链接把这些内容放在 # 后，不随网页请求发出，但取得完整链接的人都能读到。旧版链接若使用 ? 参数，内容会随请求发出。
           </p>
         </section>
 
@@ -89,7 +113,7 @@ export default function PrivacyPage() {
               <tbody>
                 {LOCAL_DATA.map((row) => (
                   <tr key={row.key} className="border-t border-[var(--border-light)]">
-                    <td className="px-3 py-2 font-mono text-[var(--text-accent)] align-top whitespace-nowrap">
+                    <td className="px-3 py-2 font-mono text-[var(--text-accent)] align-top break-all">
                       {row.key}
                     </td>
                     <td className="px-3 py-2 text-[var(--text-secondary)]">{row.what}</td>
@@ -99,7 +123,7 @@ export default function PrivacyPage() {
             </table>
           </div>
           <p className="mt-3 text-xs text-[var(--text-secondary)]">
-            以上数据均不会上传到本站服务器。清除方式：浏览器设置中清空本站站点数据，
+            书斋记录和阅读偏好不会自动上传。清除方式：浏览器设置中清空本站站点数据，
             或在开发者工具的 Application → Local Storage 中删除对应条目。
           </p>
         </section>

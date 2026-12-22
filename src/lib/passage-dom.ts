@@ -8,27 +8,112 @@
 
 type PassageListener = (el: HTMLElement) => void;
 
-let spy: IntersectionObserver | null = null;
-let spied: HTMLElement[] = [];
+/** 夹注是投影到原文中的现代注释，不能被当作原文朗读、检索或引用。 */
+export function originalNodes(original: Element): Text[] {
+  const walker = document.createTreeWalker(original, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.parentElement?.closest("[data-jiazhu-injected], rt")) nodes.push(n as Text);
+  }
+  return nodes;
+}
+
+export function originalText(root: Element | null) {
+  const el = root?.querySelector(".original-text");
+  return el ? originalNodes(el).map((n) => n.data).join("") : "";
+}
+
+// 外部段落链接默认只查阅。在本篇目录中定位则沿用当前读法，刷新也不改变。
+export function lookingUp(url: URL) {
+  return url.hash.startsWith("#passage-") && url.searchParams.get("read") !== "1" &&
+    (url.searchParams.has("find") || history.state?.readingAnchor !== url.hash);
+}
+
+export function replacePassageAnchor(id: string, resume = false) {
+  const url = new URL(location.href);
+  const lookup = !resume && lookingUp(url);
+  url.searchParams.delete("find");
+  url.searchParams.delete("ink");
+  url.searchParams.delete("read");
+  url.hash = id;
+  history.replaceState({ ...history.state, readingAnchor: lookup ? null : url.hash }, "", url);
+  CSS.highlights?.delete("source-match");
+}
+
+let stopSpy: (() => void) | undefined;
+let reader: HTMLElement | null = null;
 let current: HTMLElement | null = null;
 const spyListeners = new Set<PassageListener>();
 
-function startSpy() {
-  spy?.disconnect();
-  current = null;
-  spied = Array.from(document.querySelectorAll<HTMLElement>('[id^="passage-"]'));
-  spy = new IntersectionObserver(
-    (entries) => {
+export function setCurrentPassage(el: HTMLElement) {
+  if (el === current || !reader?.contains(el) || !el.id.startsWith("passage-")) return;
+  current?.removeAttribute("data-current-passage");
+  current = el;
+  el.setAttribute("data-current-passage", "");
+  for (const fn of spyListeners) fn(el);
+}
+
+function startSpy(container: HTMLElement) {
+  const passages = Array.from(container.querySelectorAll<HTMLElement>('[id^="passage-"]'));
+  const visible = new Set<Element>();
+  let spy: IntersectionObserver | undefined;
+  function observe() {
+    const first = passages[0];
+    // 换页时 ResizeObserver 可能在 DOM 已移除、effect 尚未清理时再触发一次。
+    if (!first?.isConnected) return;
+    // 与 scrollIntoView 的起点一致：横排扣除两层导航，竖排从卷轴右缘开始。
+    const doc = document.documentElement;
+    const root = doc.classList.contains("vertical-mode") ? container : null;
+    const inset = root
+      ? parseFloat(getComputedStyle(root).paddingRight)
+      : parseFloat(getComputedStyle(doc).scrollPaddingTop) + parseFloat(getComputedStyle(first).scrollMarginTop);
+    const edge = Math.ceil(inset) + 1;
+    const margin = root ? `0px -${edge}px 0px 0px` : `-${edge}px 0px 0px 0px`;
+    if (spy?.root === root && spy.rootMargin === margin) return;
+    spy?.disconnect();
+    visible.clear();
+    spy = new IntersectionObserver((entries, observer) => {
+      if (observer !== spy || !container.isConnected) return;
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        current = entry.target as HTMLElement;
-        for (const fn of spyListeners) fn(current);
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
       }
-    },
-    // 视口上方 20%–40% 的带状区域：段落进入该区域即视为「正在读」
-    { rootMargin: "-20% 0px -60% 0px", threshold: 0 }
-  );
-  for (const el of spied) spy.observe(el);
+      // 同屏短段不止一段，回调顺序不代表阅读顺序。卷尾无法再滚动时保留点选的段。
+      if (root && current && visible.has(current) &&
+          Math.abs(root.scrollLeft) + root.clientWidth >= root.scrollWidth - 1) return;
+      const leading = passages.find((el) => visible.has(el));
+      if (leading) setCurrentPassage(leading);
+    }, { root, rootMargin: margin });
+    for (const el of passages) spy.observe(el);
+  }
+  const resize = new ResizeObserver(() => {
+    // 换屏时每列字数改变，旧 scrollLeft 不再对应原段。只移动卷轴，不拉动整页。
+    if (container.isConnected && current && spy?.root === container) {
+      const style = getComputedStyle(container);
+      if (style.writingMode === "vertical-rl") {
+        const left = container.getBoundingClientRect().left + container.clientLeft;
+        const right = left + container.clientWidth - parseFloat(style.paddingRight);
+        const passage = current.getBoundingClientRect();
+        // 仍在占满一屏的长段中间时，不把读者拉回段首。
+        if (passage.left > left || passage.right < right - 1) {
+          container.scrollBy({ left: passage.right - right, behavior: "instant" });
+        }
+      }
+    }
+    observe();
+  });
+  resize.observe(container);
+  window.addEventListener("resize", observe);
+  window.addEventListener("immersivechange", observe);
+  observe();
+  return () => {
+    window.removeEventListener("resize", observe);
+    window.removeEventListener("immersivechange", observe);
+    resize.disconnect();
+    spy?.disconnect();
+    current?.removeAttribute("data-current-passage");
+    current = null;
+  };
 }
 
 /**
@@ -37,16 +122,19 @@ function startSpy() {
  */
 export function subscribeCurrentPassage(fn: PassageListener): () => void {
   // 首个订阅者，或上一篇的段落已被卸载（客户端换篇）→ 重新建立
-  if (!spy || !spied[0]?.isConnected) startSpy();
+  if (!reader?.isConnected) {
+    stopSpy?.();
+    reader = document.querySelector<HTMLElement>(".vertical-content");
+    if (reader) stopSpy = startSpy(reader);
+  }
   spyListeners.add(fn);
   if (current?.isConnected) fn(current);
   return () => {
     spyListeners.delete(fn);
     if (spyListeners.size === 0) {
-      spy?.disconnect();
-      spy = null;
-      spied = [];
-      current = null;
+      stopSpy?.();
+      stopSpy = undefined;
+      reader = null;
     }
   };
 }

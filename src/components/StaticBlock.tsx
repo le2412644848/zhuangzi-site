@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createElement, type MouseEvent, type SyntheticEvent, use, useEffect, useState } from "react";
 
-import { type Blocks, captured, fetchBlocks, type Html, intendedHash, known, pending } from "@/lib/static-blocks-client";
+import { type Blocks, captured, fetchBlocks, type Html, intendedHash, known, openLocalQuote, pending } from "@/lib/static-blocks-client";
 
 /** 与 src/lib/static-html.ts 的 STATIC_BLOCKS_KEY 相同（那边是 server-only，不能 import） */
 const REGISTRY_KEY = Symbol.for("zhuangzi.static-blocks");
@@ -70,6 +70,8 @@ function initialHtml(src: string, key: string, ssrOnly: boolean | undefined): Ht
     if (html === undefined) throw new Error(`[StaticBlock] 未登记的静态块：${key}`);
     return { __html: html };
   }
+  // Suspense 重试时即使已写入 known，也要继续 use 同一个 Promise。
+  if (!ssrOnly && loading.has(src)) return null;
   const cached = known.get(key);
   if (cached) return ssrOnly ? ABSENT : cached;
   // 水合：SSR 直出的节点已在文档里 —— 记下原始内容（供返回本页时同步重建），
@@ -164,7 +166,7 @@ export default function StaticBlock({ src, id, anchorId, as = "div", className, 
     } catch {
       /* 非法 hash：忽略 */
     }
-    target?.scrollIntoView({ block: "start" });
+    target?.scrollIntoView({ behavior: "instant", block: "start" });
   }, [clientEntered, src]);
 
   /** 块内站内链接（普通 <a>）的地址；不是可接管的站内链接则返回 null */
@@ -180,7 +182,7 @@ export default function StaticBlock({ src, id, anchorId, as = "div", className, 
     const href = internalLink(e);
     if (!href) return;
     e.preventDefault();
-    router.push(href);
+    if (!openLocalQuote(href)) router.push(href);
   };
 
   if (html === ABSENT) return null;

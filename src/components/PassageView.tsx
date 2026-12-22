@@ -222,25 +222,21 @@ function AnnotatedText({ original, annotations, quotes }: { original: string; an
           const halo =
             quoteRanges.length > 0 &&
             intersectQuotes(seg.text, start, quoteRanges).some((p) => p.quote && HAN_IN_PART.test(p.text));
-          // 纯静态按钮：浮层交互由页面级唯一的 WordTooltipLayer 事件委托接管
-          // （原先每个注释词一个客户端岛，逍遥游一篇 66 个）
+          // 行内注词要能跨行断句；原生 button 会把长句整块推到下一行。
+          // 键盘、指针及触屏交互统一委托给 WordTooltipLayer。
           return (
-            <button
+            <span
               key={i}
-              type="button"
+              role="button"
+              tabIndex={0}
               data-anno={seg.ann.text}
               data-term={seg.ann.term}
               aria-expanded="false"
               aria-label={`${seg.ann.term} — 查看注释`}
-              className="word-anno inline cursor-help text-left font-[inherit] text-[inherit] leading-[inherit] bg-transparent p-0 border-0 align-baseline"
+              className={halo ? "word-anno quote-halo" : "word-anno"}
             >
-              {/* 下划线必须画在内层 span 上：按钮是 inline-block，边框画在按钮上会把线下移并撑高行框 */}
-              <span
-                className={`border-b-2 border-dotted border-[var(--text-accent)]/40 hover:border-[var(--text-accent)] focus-visible:border-[var(--text-accent)] transition-colors${halo ? " quote-halo" : ""}`}
-              >
-                {seg.text}
-              </span>
-            </button>
+              {seg.text}
+            </span>
           );
         }
         if (quoteRanges.length === 0) {
@@ -310,7 +306,7 @@ function CommentaryBlock({ commentary, kaojuLookup }: { commentary?: string; kao
       {parts.rest && <p className="reading-prose" dangerouslySetInnerHTML={{ __html: renderHtml(parts.rest) }} />}
       {parts.zhuzi && (
         <div>
-          <h3 className="text-xs font-semibold text-[var(--text-accent)] mb-2 tracking-[0.08em]">逐字注</h3>
+          <h3 className="text-xs font-semibold text-[var(--text-accent)] mb-2 tracking-[0.08em]">逐字注 · 旧录</h3>
           <div className="text-sm text-[var(--text-primary)] leading-relaxed space-y-2">
             {parts.zhuzi.split(/\n\n/).map((block, i) => {
               const term = block.match(/^『([^』]+)』/)?.[1];
@@ -320,7 +316,7 @@ function CommentaryBlock({ commentary, kaojuLookup }: { commentary?: string; kao
                   <p dangerouslySetInnerHTML={{ __html: renderHtml(block) }} />
                   {kj && (kj.explanation || kj.citations.length > 0) && (
                     <p className="mt-0.5 pl-3 border-l-2 border-[var(--border-light)] text-xs text-[var(--text-muted)] leading-relaxed">
-                      <span className="font-medium text-[var(--text-secondary)]">训诂：</span>
+                      <span className="font-medium text-[var(--text-secondary)]">同词注：</span>
                       {kj.explanation}
                       {kj.citations.length > 0 && (
                         <span className="text-[var(--text-muted)]">（{kj.citations.map((c) => c.author).slice(0, 2).join("、")}
@@ -405,52 +401,51 @@ export default function PassageView({ passage, chapterId, chapterTitle, passageN
   const rev = staticBlocksRev(src);
 
   return (
-    // 附加字面 group 类：globals.css 的 .group:hover > .passage-toolbar
-    // 靠它显示工具条 —— Tailwind 命名分组 group/passage 是另一个 token，
-    // CSS 的 .group 匹配不到它
-    <section className="group/passage group" data-passage-root>
-      {/* 客户端岛：工具条（只接收标量 props，不包裹正文） */}
-      <PassageToolbar
-        chapterId={chapterId}
-        passageId={id}
-        chapterTitle={chapterTitle}
-        passageNum={passageNum}
-      />
+    <section data-passage-root data-compact="">
+      <div className="study-head group">
+        <StaticBlock src={src} rev={rev} id={`${id}-n`} className="section-num" />
+        <PassageToolbar
+          chapterId={chapterId}
+          passageId={id}
+          chapterTitle={chapterTitle}
+          passageNum={passageNum}
+        />
+      </div>
 
       <div className="passage-content">
         <div className="passage-grid">
           {/* Original */}
           <div className="original-block min-w-0">
-            <div className="original-label text-[10px] font-medium text-[var(--text-muted)] tracking-[0.1em] uppercase mb-2">原文</div>
+            <div className="original-label text-xs font-medium text-[var(--text-muted)] tracking-[0.1em] mb-2">
+              {passage.original.includes("…") ? "原文节选 · 有删节" : "原文选段"}
+            </div>
             <StaticBlock src={src} rev={rev} id={`${id}-o`} className="annotated-original" />
             {/* 拼音版原文（默认隐藏；切到 pinyin-on 时经 MutationObserver 挂载） */}
             <PinyinSlot />
           </div>
           {/* Translation */}
-          <div className="translation-block min-w-0 border-l-2 border-[var(--border-light)] pl-4 sm:pl-6">
-            <div className="translation-label text-[10px] font-medium text-[var(--text-muted)] tracking-[0.1em] uppercase mb-2">译文</div>
+          <details className="translation-block min-w-0 border-l-2 border-[var(--border-light)] pl-4 sm:pl-6">
+            <summary>参考译文 · 旧录</summary>
             <StaticBlock src={src} rev={rev} id={`${id}-t`} as="p" className="translation-text reading-prose" />
             <TranslationCompare chapterId={chapterId} passageId={id} count={translationCount} />
+          </details>
+        </div>
+
+        <details>
+          <summary>逐字注、章旨与考据</summary>
+          {hasCommentary && <StaticBlock src={src} rev={rev} id={`${id}-c`} />}
+          <div className="mb-5">
+            {passageKaoju && passageKaoju.length > 0 && (
+              <KaojuSection title="旧录 · 陈鼓应注" chapterId={chapterId} passageId={id} count={passageKaoju.length} kind="chen" />
+            )}
+            {passageKaojuFang && passageKaojuFang.length > 0 && (
+              <KaojuSection title="旧录 · 方勇训诂" chapterId={chapterId} passageId={id} count={passageKaojuFang.length} kind="fang" />
+            )}
           </div>
-        </div>
-
-        {/* 注疏 + 要义 */}
-        {hasCommentary && <StaticBlock src={src} rev={rev} id={`${id}-c`} />}
-
-        {/* 段落级注（陈鼓应 + 方勇，懒加载） */}
-        <div className="mb-5">
-          {passageKaoju && passageKaoju.length > 0 && (
-            <KaojuSection title="陈鼓应注" chapterId={chapterId} passageId={id} count={passageKaoju.length} kind="chen" />
+          {passage.concepts.length > 0 && (
+            <StaticBlock src={src} rev={rev} id={`${id}-g`} className="flex flex-wrap gap-1.5 mb-5" />
           )}
-          {passageKaojuFang && passageKaojuFang.length > 0 && (
-            <KaojuSection title="方勇训诂" chapterId={chapterId} passageId={id} count={passageKaojuFang.length} kind="fang" />
-          )}
-        </div>
-
-        {/* Concept tags */}
-        {passage.concepts.length > 0 && (
-          <StaticBlock src={src} rev={rev} id={`${id}-g`} className="flex flex-wrap gap-1.5 mb-5" />
-        )}
+        </details>
 
         {/* 批注面板（默认不挂载；首次切到 annotation-on 时加载，之后由 CSS 显示/隐藏） */}
         <AnnotationSlot chapterId={chapterId} passageId={id} />

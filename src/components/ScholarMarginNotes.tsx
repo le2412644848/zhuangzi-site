@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { type ChapterNotes, loadChapterNotes } from "@/lib/chapter-notes";
+import { inquiries } from "@/lib/inquiries";
+import { findKaoju, type KaojuEntry } from "@/lib/kaoju-utils";
 import { subscribeCurrentPassage } from "@/lib/passage-dom";
+import { passageHref } from "@/lib/passage-number";
+import { type RelatedPassage, relatedPassages as getRelatedPassages } from "@/lib/study-index";
 
 export interface ScholarMarginNotesProps {
   chapterId: string;
@@ -15,61 +20,9 @@ export interface ScholarMarginNotesProps {
   initialTerm?: string | null | undefined;
 }
 
-interface Citation {
-  author: string;
-  quote: string;
-  source?: string;
-}
-
-interface KaojuItem {
-  seq?: number;
-  term: string;
-  explanation: string;
-  citations?: Citation[];
-  seg?: number;
-}
-
-interface KaojuData {
-  entries?: {
-    chen?: KaojuItem[];
-    fang?: KaojuItem[];
-  };
-}
-
-interface RelatedPassage {
-  chapterId: string;
-  chapterTitle: string;
-  passageId: string;
-  original: string;
-  concept?: string;
-}
+const NO_NOTES: KaojuEntry[] = [];
 
 type TabKey = "meipi" | "hecan" | "huzheng";
-
-/** 篇级考据缓存，避免切节或重渲染时重复 fetch */
-const chapterKaojuMap = new Map<string, Promise<KaojuData | null>>();
-
-function fetchChapterKaoju(chapterId: string): Promise<KaojuData | null> {
-  let p = chapterKaojuMap.get(chapterId);
-  if (!p) {
-    p = fetch(`/data/kaoju/${chapterId}.json`)
-      .then((res) => (res.ok ? res.json() : null))
-      .catch(() => null);
-    chapterKaojuMap.set(chapterId, p);
-  }
-  return p;
-}
-
-// 缓存全局 related 数据
-let cachedRelatedPromise: Promise<Record<string, RelatedPassage[]>> | null = null;
-function loadRelatedData(): Promise<Record<string, RelatedPassage[]>> {
-  if (!cachedRelatedPromise) {
-    cachedRelatedPromise = import("@/data/related.json").then(
-      (m) => (m.default as { conceptMap: Record<string, RelatedPassage[]> }).conceptMap
-    );
-  }
-  return cachedRelatedPromise;
-}
 
 export default function ScholarMarginNotes({
   chapterId,
@@ -79,7 +32,7 @@ export default function ScholarMarginNotes({
 }: ScholarMarginNotesProps) {
   // 当前处于视口中的段落索引（1-indexed）
   const [activePassageIndex, setActivePassageIndex] = useState<number>(1);
-  const [kaojuData, setKaojuData] = useState<KaojuData | null>(null);
+  const [kaojuData, setKaojuData] = useState<ChapterNotes | null>(null);
   const [focusedTerm, setFocusedTerm] = useState<string | null>(initialTerm);
   const [quoteExcerpts, setQuoteExcerpts] = useState<{ text: string; theme: string }[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>("meipi");
@@ -88,7 +41,8 @@ export default function ScholarMarginNotes({
   const [relatedPassages, setRelatedPassages] = useState<RelatedPassage[]>([]);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const drawerRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const titleId = useId();
 
   // 检测是否处于 >=1536px（2xl）宽屏常驻天头眉批视口；窄屏在未拉开抽屉前不抢占首屏请求
@@ -104,7 +58,7 @@ export default function ScholarMarginNotes({
   useEffect(() => {
     if (!isWideDesktop && !drawerOpen && !focusedTerm) return;
     let cancelled = false;
-    fetchChapterKaoju(chapterId).then((data) => {
+    loadChapterNotes(chapterId).then((data) => {
       if (!cancelled && data) {
         setKaojuData(data);
       }
@@ -114,34 +68,24 @@ export default function ScholarMarginNotes({
     };
   }, [chapterId, isWideDesktop, drawerOpen, focusedTerm]);
 
-  // 2. 视口交叉观察：跟踪读者阅读到的段落位置并提取本节名句
+  // 逐字注会将一句拆成多个 DOM 节点。按段落取完整引句，不摘单个高亮碎片。
   useEffect(() => {
-    const passageElements = document.querySelectorAll<HTMLElement>('[id^="passage-"]');
-    if (!passageElements.length) return;
-
-    const extractQuotes = (el: HTMLElement) => {
-      const quotes: { text: string; theme: string }[] = [];
-      const quoteMarks = el.querySelectorAll<HTMLElement>(".quote-mark");
-      quoteMarks.forEach((mark) => {
-        const text = mark.textContent?.trim();
-        const title = mark.getAttribute("title") || "";
-        const themeMatch = title.match(/名句 · ([^：]+)/);
-        const theme = themeMatch?.[1] ?? "名言";
-        if (text && !quotes.some((q) => q.text === text)) {
-          quotes.push({ text, theme });
-        }
-      });
-      return quotes.slice(0, 2);
-    };
-
-    const all = Array.from(passageElements);
+    const all = Array.from(document.querySelectorAll<HTMLElement>('[id^="passage-"]'));
     return subscribeCurrentPassage((el) => {
       const index = all.indexOf(el);
       if (index === -1) return;
       setActivePassageIndex(index + 1);
-      setQuoteExcerpts(extractQuotes(el));
     });
-  }, [passageCount]);
+  }, [chapterId]);
+
+  const passageId = `${chapterId}-${activePassageIndex}`;
+  useEffect(() => {
+    let cancelled = false;
+    import("@/data/quotes.json").then(({ default: data }) => {
+      if (!cancelled) setQuoteExcerpts(data.quotes.filter((q) => q.passageId === passageId).slice(0, 2));
+    }).catch(() => { if (!cancelled) setQuoteExcerpts([]); });
+    return () => { cancelled = true; };
+  }, [passageId]);
 
   // 3. 监听注词聚焦事件
   useEffect(() => {
@@ -172,31 +116,14 @@ export default function ScholarMarginNotes({
     };
   }, []);
 
-  // 4. 懒加载跨篇互证数据（仅在用户切换到「互证」标签且面板可见时动态拉取 ~200KB 语料）
+  // 与篇末关联共用精读索引。
   useEffect(() => {
     if (activeTab !== "huzheng" || (!isWideDesktop && !drawerOpen)) return;
     let cancelled = false;
-    loadRelatedData().then((conceptMap) => {
-      if (cancelled) return;
-      const found: RelatedPassage[] = [];
-      const seen = new Set<string>();
-
-      for (const [conceptKey, passages] of Object.entries(conceptMap)) {
-        // 如果该概念包含当前篇章
-        const hasCurrentChapter = passages.some((p) => p.chapterId === chapterId);
-        if (hasCurrentChapter) {
-          for (const p of passages) {
-            // 严格排除本篇自身
-            if (p.chapterId === chapterId) continue;
-            const key = `${p.chapterId}-${p.passageId}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              found.push({ ...p, concept: conceptKey });
-            }
-          }
-        }
-      }
-      setRelatedPassages(found.slice(0, 12));
+    getRelatedPassages(chapterId, 12).then((rows) => {
+      if (!cancelled) setRelatedPassages(rows);
+    }).catch(() => {
+      if (!cancelled) setRelatedPassages([]);
     });
 
     return () => {
@@ -204,48 +131,24 @@ export default function ScholarMarginNotes({
     };
   }, [chapterId, activeTab, isWideDesktop, drawerOpen]);
 
-  // 抽屉 Escape 关闭
+  // 原生模态框使底页退出 Tab 序列。懒加载前的按钮已被替换，关闭时显式还焦。
   useEffect(() => {
-    if (!drawerOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setDrawerOpen(false);
-      }
+    const dialog = drawerRef.current;
+    if (!drawerOpen || !dialog || isWideDesktop) return;
+    const button = trigger.current;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      button?.focus({ preventScroll: true });
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [drawerOpen]);
+  }, [drawerOpen, isWideDesktop]);
 
-  // 当前节对应的考据词条列表
-  const currentSeg = activePassageIndex - 1;
-  const chenEntries = useMemo(() => kaojuData?.entries?.chen ?? [], [kaojuData]);
-  const fangEntries = useMemo(() => kaojuData?.entries?.fang ?? [], [kaojuData]);
-
-  // 本节陈鼓应考据条目
-  const segChenEntries = useMemo(
-    () => chenEntries.filter((entry) => entry.seg === currentSeg),
-    [chenEntries, currentSeg]
-  );
-
-  // 本节方勇考据条目
-  const segFangEntries = useMemo(
-    () => fangEntries.filter((entry) => entry.seg === currentSeg),
-    [fangEntries, currentSeg]
-  );
-
-  // 查找聚焦词的考据条目
-  const activeDetail = useMemo(() => {
-    if (!focusedTerm) return null;
-    return (
-      chenEntries.find(
-        (e) => e.term === focusedTerm || e.term.includes(focusedTerm) || focusedTerm.includes(e.term)
-      ) ||
-      fangEntries.find(
-        (e) => e.term === focusedTerm || e.term.includes(focusedTerm) || focusedTerm.includes(e.term)
-      ) ||
-      null
-    );
-  }, [focusedTerm, chenEntries, fangEntries]);
+  const notes = kaojuData?.passages[passageId];
+  const segChenEntries = notes?.chen ?? NO_NOTES;
+  const segFangEntries = notes?.fang ?? NO_NOTES;
+  const activeDetail = focusedTerm
+    ? findKaoju(segChenEntries, focusedTerm) ?? findKaoju(segFangEntries, focusedTerm)
+    : null;
 
   // 四家合参词条对照列表（将陈、方按词条聚合）
   const pairedHecanEntries = useMemo(() => {
@@ -389,7 +292,7 @@ export default function ScholarMarginNotes({
             {/* 本节陈鼓应要词 */}
             <div className="space-y-2">
               <div className="text-[10px] font-semibold text-[var(--text-muted)] tracking-wider">
-                本节要词集解（陈鼓应）
+                本节同词注 · 旧录陈注
               </div>
               {segChenEntries.length > 0 ? (
                 <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
@@ -433,7 +336,7 @@ export default function ScholarMarginNotes({
         {activeTab === "hecan" && (
           <div className="space-y-2.5 animate-fade-in max-h-80 overflow-y-auto pr-1">
             <div className="text-[10px] text-[var(--text-muted)] flex items-center justify-between pb-1">
-              <span>四家合参 · 陈鼓应今注 ∥ 方勇纂要</span>
+              <span>两家合参 · 旧录署名待核</span>
               <span>{pairedHecanEntries.length} 词条</span>
             </div>
 
@@ -494,6 +397,11 @@ export default function ScholarMarginNotes({
         {/* Tab 3: 互证（以庄解庄 · 他篇互证） */}
         {activeTab === "huzheng" && (
           <div className="space-y-2.5 animate-fade-in max-h-80 overflow-y-auto pr-1">
+            {inquiries.filter((q) => q.chapters.includes(chapterId)).map((q) => (
+              <Link key={q.id} href={q.path} prefetch={false} className="block py-2 text-sm text-[var(--seal)]">
+                一问 · 多篇｜{q.name} →
+              </Link>
+            ))}
             <div className="text-[10px] text-[var(--text-muted)] flex items-center justify-between pb-1">
               <span>以庄解庄 · 跨篇哲学互证</span>
               <span>{relatedPassages.length} 段落</span>
@@ -504,7 +412,8 @@ export default function ScholarMarginNotes({
                 {relatedPassages.map((p, idx) => (
                   <Link
                     key={idx}
-                    href={`/chapters/${p.chapterId}#passage-${p.passageId}`}
+                    href={passageHref(p.chapterId, p.passageId, p.original)}
+                    prefetch={false}
                     className="block p-2 rounded border border-[var(--border-light)] hover:border-[var(--color-accent-vermilion)]/40 hover:bg-[var(--hover-bg)] transition-colors group"
                   >
                     <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-accent)]">
@@ -535,6 +444,7 @@ export default function ScholarMarginNotes({
       </div>
     );
   }, [
+    chapterId,
     activePassageIndex,
     passageCount,
     activeTab,
@@ -548,27 +458,28 @@ export default function ScholarMarginNotes({
 
   return (
     <>
-      {/* 1. 中小屏 (<2xl) 左侧悬浮朱印按钮 */}
+      {/* 1. 中小屏 (<2xl) 篇内导航按钮 */}
       <button
         type="button"
+        ref={trigger}
+        aria-haspopup="dialog"
         onClick={() => setDrawerOpen(true)}
-        className="fixed left-0 top-1/3 z-30 2xl:hidden bg-[var(--bg-card)] border-y border-r border-[var(--color-accent-vermilion)]/40 rounded-r-lg shadow-md px-1.5 py-3 text-xs font-serif text-[var(--color-accent-vermilion)] hover:bg-[var(--hover-bg)] transition-all flex flex-col items-center gap-1 cursor-pointer select-none"
+        className="scholar-button 2xl:hidden"
         aria-label="打开朱批合参伴读抽屉"
         title="朱批合参"
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent-vermilion)]" />
-        <span style={{ writingMode: "vertical-rl" }} className="tracking-widest">
-          朱批合参
-        </span>
+        朱批合参
       </button>
 
       {/* 2. 中小屏 (<2xl) 伴读抽屉与遮罩 */}
-      {drawerOpen && (
-        <div
+      {drawerOpen && !isWideDesktop && (
+        <dialog
+          ref={drawerRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          className="fixed inset-0 z-50 2xl:hidden flex select-none"
+          onCancel={() => setDrawerOpen(false)}
+          className="fixed inset-0 m-0 h-dvh w-full max-h-none max-w-none bg-transparent text-[var(--text-primary)] backdrop:bg-transparent"
         >
           {/* 背景遮罩 */}
           <div
@@ -579,12 +490,11 @@ export default function ScholarMarginNotes({
 
           {/* 抽屉主体 */}
           <div
-            ref={drawerRef}
             className="relative w-80 sm:w-96 max-w-[85vw] h-full bg-[var(--bg-card)] border-r border-[var(--border-color)] shadow-2xl p-4 overflow-y-auto z-10 animate-slide-right flex flex-col"
           >
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-light)]">
               <span id={titleId} className="font-serif text-sm font-semibold text-[var(--text-accent)]">
-                宋刻眉批 & 四家合参
+                眉批与两家合参
               </span>
               <button
                 type="button"
@@ -597,7 +507,7 @@ export default function ScholarMarginNotes({
             </div>
             <div className="flex-1 overflow-y-auto">{renderContent()}</div>
           </div>
-        </div>
+        </dialog>
       )}
 
       {/* 3. 宽屏 (2xl+) 左侧悬浮固定栏 */}

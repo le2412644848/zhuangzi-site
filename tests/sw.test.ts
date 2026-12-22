@@ -409,6 +409,19 @@ describe("Service Worker（public/sw.js）", () => {
     const json = (v: unknown) =>
       new Response(JSON.stringify(v), { status: 200, headers: { "Content-Type": "application/json" } });
 
+    it("篇级词笺和拼音随版本缓存，失败后可重取，断网不串篇", async () => {
+      const path = "/chapters/04-renjian-shi/text/slips.json";
+      h.setFetch(async () => new Response("not ready", { status: 503 }));
+      expect((await h.dispatchFetch(path))?.status).toBe(503);
+      h.setFetch(async () => json({ term: "心齋" }));
+      expect(await (await h.dispatchFetch(path))?.json()).toEqual({ term: "心齋" });
+      expect(await cacheUrls(h, "zhuangzi-json-")).toEqual([path]);
+      h.setFetch(offline);
+      expect(await (await h.dispatchFetch(path))?.json()).toEqual({ term: "心齋" });
+      expect(h.fetchCalls).toEqual([path, path]);
+      expect((await h.dispatchFetch("/chapters/06-dazong-shi/text/slips.json"))?.type).toBe("error");
+    });
+
     it("**/blocks.json：Network-First —— 在线永远拿新版本（不能旧块配新 RSC 载荷）", async () => {
       h.setFetch(async () => json({ build: 1 }));
       expect(await (await h.dispatchFetch("/chapters/01-xiaoyao-you/blocks.json"))?.json()).toEqual({ build: 1 });
@@ -499,6 +512,81 @@ describe("Service Worker（public/sw.js）", () => {
       fresh.setFetch(offline);
       expect((await fresh.dispatchFetch("/data/search-index.json"))?.type).toBe("error");
     });
+  });
+
+  it("仅站内预取不会缓存整页；实际进入后补齐 HTML、样式与题画，断网能直接刷新", async () => {
+    const page = "/chapters/01-xiaoyao-you/text/";
+    const css = "/_next/static/chunks/main-0.css";
+    const art = "/ink/chapters/01.avif";
+    const open = async (path: string) => {
+      let job: Promise<void> | undefined;
+      h.listeners.get("message")?.({
+        data: { type: "CACHE_READING", path }, waitUntil: (p: Promise<void>) => { job = p; },
+      });
+      await job;
+    };
+    h.setFetch(async (request) => {
+      const url = typeof request === "string" ? request : new URL(request.url).pathname;
+      if (url === page) return html(`<link href="${css}"><img src="${art}"><script src="/api/chat"></script>北冥有鱼`);
+      return new Response(url);
+    });
+    await h.dispatchFetch(`${page}blocks.json`);
+    await h.dispatchFetch(`${page}index.txt?_rsc=1`);
+    expect(await cacheUrls(h, "zhuangzi-pages-")).toEqual([]);
+    for (const other of ["/api/chat/", "//other.test/", `${page}?find=fish`, "/bookmarks/#sync=x"]) await open(other);
+    await Promise.all([open(page), open(page)]);
+    await open(page);
+    expect(h.fetchCalls).toEqual([`${page}blocks.json`, `${page}index.txt`, page, css, art]);
+    h.setFetch(offline);
+    const offlinePage = await h.dispatchFetch(`${page}?find=fish`, { mode: "navigate" });
+    expect(await offlinePage?.text()).toContain("北冥有鱼");
+    expect(await (await h.dispatchFetch(css))?.text()).toBe(css);
+    expect(await (await h.dispatchFetch(art))?.text()).toBe(art);
+  });
+
+  it("直达研究页后断网仍可换词、切读本，不缓存选段、搜索词或札记", async () => {
+    h.setFetch(async (request) => {
+      const { pathname } = new URL((request as Request).url);
+      return pathname.endsWith("/") ? html("静态页") : new Response(pathname);
+    });
+    const pages = ["/desk/", "/reading-path/", "/concordance/", "/heatmap/", "/search/"];
+    for (const path of ["/desk/?p=first,second", "/search/?q=道", ...pages]) {
+      let job: Promise<void> | undefined;
+      h.listeners.get("message")?.({
+        data: { type: "CACHE_READING", path, loaded: ["/bookmarks/index.txt"] },
+        waitUntil: (p: Promise<void>) => { job = p; },
+      });
+      await job;
+    }
+    expect(h.fetchCalls).toEqual(pages.flatMap((path) => [path, `${path}index.txt`]));
+    h.setFetch(offline);
+    expect(await (await h.dispatchFetch("/desk/?p=x,y", { mode: "navigate" }))?.text()).toBe("静态页");
+    const results = await h.dispatchFetch("/search/index.txt?q=道&scope=study&_rsc=test", { headers: { RSC: "1" } });
+    expect(await results?.text()).toBe("/search/index.txt");
+  });
+
+  it("首次安装补齐已取过但不在 HTML 中的原文模块和精读索引，不回放查询和跨站请求", async () => {
+    const original = "/_next/static/chunks/full-text.abc.js";
+    const study = "/data/search-index.json";
+    const art = "/ink/chapters/03.avif";
+    h.setFetch(async (request) => {
+      const path = new URL((request as Request).url).pathname;
+      return path === "/desk/" ? html(`<img src="${art}"><link rel="icon" href="/favicon.ico?favicon.123.ico">`) : new Response(path);
+    });
+    const warm = async (loaded: string[]) => {
+      let job: Promise<void> | undefined;
+      h.listeners.get("message")?.({
+        data: { type: "CACHE_READING", path: "/desk/", loaded },
+        waitUntil: (p: Promise<void>) => { job = p; },
+      });
+      await job;
+    };
+    await warm([original, original, art, `${study}?q=道`, "/api/chat", `//other.test${original}`, "/bookmarks/#sync=x"]);
+    await warm([original, study]);
+    expect(h.fetchCalls).toEqual(["/desk/", original, art, "/favicon.ico", "/desk/index.txt", study]);
+    h.setFetch(offline);
+    for (const path of [original, art, study]) expect(await (await h.dispatchFetch(path))?.text()).toBe(path);
+    expect(await (await h.dispatchFetch("/favicon.ico?favicon.123.ico"))?.text()).toBe("/favicon.ico");
   });
 
   it("SKIP_WAITING 消息触发 skipWaiting", () => {

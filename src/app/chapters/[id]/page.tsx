@@ -1,12 +1,17 @@
+import "./reader.css";
+
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { ScholarMarginNotesLazy, SelectionPopoverLazy } from "@/components/ChapterLazyIslands";
+import { SelectionPopoverLazy } from "@/components/ChapterLazyIslands";
 import ChapterTOC from "@/components/ChapterTOC";
 import KeyboardNav from "@/components/KeyboardNav";
 import PassageView from "@/components/PassageView";
+import ReadingEnd from "@/components/ReadingEnd";
 import RecordReading from "@/components/RecordReading";
 import RelatedReadings from "@/components/RelatedReadings";
+import ScholarMarginNotesLazy from "@/components/ScholarMarginNotesLazy";
 import SentenceSyncController from "@/components/SentenceSyncController";
 import StaticBlock from "@/components/StaticBlock";
 import WordTooltipLayer from "@/components/WordTooltip";
@@ -31,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const chapter = chapters.find((c) => c.id === id);
   if (!chapter) return { title: "未找到" };
   const url = canonicalUrl(`/chapters/${chapter.id}`);
-  const title = `${chapter.title} — ${chapter.category}`;
+  const title = `${chapter.title} · 选段精读 — ${chapter.category}`;
   // 每篇独立 OG 图（构建期生成，见 scripts/gen-og-images.mjs）
   const ogImage = ogImageFor(`/chapters/${chapter.id}`);
   return {
@@ -87,18 +92,21 @@ export default async function ChapterPage({ params }: Props) {
   return (
     <>
       <StaticBlock src={src} rev={rev} id="ld" as="script" type="application/ld+json" ssrOnly />
-      <ChapterTOC items={tocItems} />
-      <ScholarMarginNotesLazy
-        chapterId={chapter.id}
-        chapterTitle={chapter.title}
-        passageCount={passageCount}
-      />
-      <RecordReading chapterId={chapter.id} chapterTitle={chapter.title} />
       <SelectionPopoverLazy chapterId={chapter.id} chapterTitle={chapter.title} />
       <SentenceSyncController />
       <WordTooltipLayer chapterId={chapter.id} />
 
-      <div className="chapter-content-container max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 pb-24 sm:pb-14">
+      <div className="chapter-content-container mx-auto pb-24">
+        <div className="reader-nav no-print">
+          <Link href="/chapters" prefetch={false}>← 篇章目录</Link>
+          <RecordReading chapterId={chapter.id} chapterTitle={chapter.title} />
+          <ScholarMarginNotesLazy
+            chapterId={chapter.id}
+            chapterTitle={chapter.title}
+            passageCount={passageCount}
+          />
+          <ChapterTOC items={tocItems} />
+        </div>
         {/* 篇首 + 题解 */}
         <StaticBlock src={src} rev={rev} id="head" />
 
@@ -106,13 +114,6 @@ export default async function ChapterPage({ params }: Props) {
         <div className="vertical-content">
           {chapter.passages.map((passage, idx) => (
             <div key={passage.id} id={`passage-${passage.id}`} className={idx >= 1 ? "cv-auto" : ""}>
-              <div className={`flex items-center gap-3 mb-3 ${idx === 0 ? "mt-0" : "mt-10"}`}>
-                <span className="text-xs font-medium text-[var(--text-muted)] tracking-[0.08em]">
-                  {`第${idx + 1}节`}
-                </span>
-                <div className="flex-1 h-px bg-[var(--border-light)]" />
-              </div>
-
               <PassageView
                 passage={passage}
                 chapterId={chapter.id}
@@ -137,6 +138,7 @@ export default async function ChapterPage({ params }: Props) {
           />
         )}
 
+        <ReadingEnd key={id} id={id} title={chapter.title} />
         <div className="cv-auto">
           <RelatedReadings chapterId={chapter.id} concepts={allConcepts} />
         </div>

@@ -42,6 +42,19 @@ export const Chapter = z.object({
   passages: z.array(Passage).min(1),
 });
 
+export const Edition = z.array(z.object({
+  id: z.string(),
+  source: z.string().min(1),
+  revision: z.number().int().positive(),
+  paragraphs: z.array(z.object({
+    id: z.string().min(1),
+    text: z.string().min(1),
+    variants: z.array(z.tuple([
+      z.number().int().nonnegative(), z.string().min(1), z.string().min(1),
+    ])).optional(),
+  })).min(1),
+})).length(33);
+
 export const Concept = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -88,7 +101,9 @@ export const Fable = z.object({
   name: z.string().min(1),
   chapter: z.string().min(1),
   chapterId: z.string().min(1),
-  passageId: z.string(),
+  passageId: z.string().min(1),
+  anchor: z.string().min(2),
+  fullAnchor: z.string().min(2).optional(),
   summary: z.string(),
   moral: z.string(),
   keywords: z.array(z.string()),
@@ -131,9 +146,15 @@ export const MapLocation = z.object({
 });
 
 export const ReadingRoute = z.object({
-  id: z.string().min(1),
+  id: z.string().regex(/^[a-z-]+$/),
   title: z.string().min(1),
   description: z.string(),
-  chapters: z.array(z.string()),
+  chapters: z.array(z.string()).min(2),
   color: z.string(),
+  inquiry: z.object({
+    name: z.string().min(1),
+    chapterId: z.string().min(1),
+    paragraph: z.number().int().positive(),
+    cover: z.string().regex(/^[a-z-]+$/),
+  }).optional(),
 });

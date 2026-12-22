@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { chaptersMeta } from "@/data/chapters/metadata";
 import { concepts } from "@/data/concepts";
+import { inquiries } from "@/lib/inquiries";
 import { canonicalUrl, CONTENT_LAST_MODIFIED } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -20,7 +21,7 @@ const LAST_MODIFIED = new Date(CONTENT_LAST_MODIFIED);
  * 且造成 sitemap 与 canonical 互相矛盾的信号。
  *
  * 另外：只收录**可索引**的页面。依赖 localStorage 的个人数据页
- * （/bookmarks /annotations /report /cards /reading-path）与站内搜索结果
+ * （/bookmarks /annotations /report /cards /reading-path /desk）与站内搜索结果
  * （/search）已在各自 layout 里声明 noindex，若仍留在 sitemap 中属自相矛盾，
  * Search Console 会报「已提交但被 noindex 排除」。故此处移除。
  */
@@ -36,6 +37,7 @@ const INDEXABLE_PAGES: Array<{
   { path: "/quotes", priority: 0.7, changeFrequency: "monthly" },
   { path: "/fables", priority: 0.7, changeFrequency: "monthly" },
   { path: "/reading-routes", priority: 0.6, changeFrequency: "monthly" },
+  ...inquiries.map(({ path }) => ({ path, priority: 0.7, changeFrequency: "yearly" as const })),
   { path: "/timeline", priority: 0.6, changeFrequency: "yearly" },
   { path: "/map", priority: 0.6, changeFrequency: "yearly" },
   { path: "/concordance", priority: 0.6, changeFrequency: "monthly" },
@@ -72,5 +74,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.7,
   }));
 
-  return [...staticPages, ...chapterPages, ...conceptPages];
+  const originalPages = chaptersMeta.map((ch) => ({
+    url: canonicalUrl(`/chapters/${ch.id}/text`),
+    lastModified: LAST_MODIFIED,
+    changeFrequency: "yearly" as const,
+    priority: 0.9,
+  }));
+  return [...staticPages, ...chapterPages, ...originalPages, ...conceptPages];
 }

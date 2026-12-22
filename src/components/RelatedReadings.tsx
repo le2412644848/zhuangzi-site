@@ -3,12 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-interface RelatedPassage {
-  chapterId: string;
-  chapterTitle: string;
-  passageId: string;
-  original: string;
-}
+import { passageHref } from "@/lib/passage-number";
+import { type RelatedPassage, relatedPassages } from "@/lib/study-index";
 
 export default function RelatedReadings({
   chapterId,
@@ -23,28 +19,9 @@ export default function RelatedReadings({
     if (!concepts || concepts.length === 0) return;
     let cancelled = false;
 
-    import("@/data/related.json").then((m) => {
-      if (cancelled) return;
-      const conceptMap = (m.default as { conceptMap: Record<string, RelatedPassage[]> }).conceptMap;
-      const found: RelatedPassage[] = [];
-      const seen = new Set<string>();
-
-      for (const c of concepts) {
-        const passages = conceptMap[c] || [];
-        for (const p of passages) {
-          // 修复存量 Bug：必须严格排除本篇自身，避免在本篇末尾推荐本篇已有段落
-          if (p.chapterId === chapterId) continue;
-
-          const key = `${p.chapterId}-${p.passageId}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            found.push(p);
-          }
-        }
-      }
-
-      setRelated(found.slice(0, 8));
-    });
+    relatedPassages(chapterId, 8, concepts).then((rows) => {
+      if (!cancelled) setRelated(rows);
+    }).catch(() => { /* 离线未缓存的关联条目不影响正文。 */ });
 
     return () => {
       cancelled = true;
@@ -65,7 +42,8 @@ export default function RelatedReadings({
         {related.map((p) => (
           <Link
             key={`${p.chapterId}-${p.passageId}`}
-            href={`/chapters/${p.chapterId}#passage-${p.passageId}`}
+            href={passageHref(p.chapterId, p.passageId, p.original)}
+            prefetch={false}
             className="p-3 rounded-lg border border-[var(--border-light)] hover:border-[var(--text-accent)]/40 hover:bg-[var(--hover-bg)] transition-all group block"
           >
             <div className="flex items-center justify-between">

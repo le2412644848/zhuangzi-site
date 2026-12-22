@@ -3,91 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { JIAZHU_MODE_KEY } from "@/lib/reading-prefs";
+import type { CatalogItem } from "@/lib/catalog-search";
+import { JIAZHU_MODE_KEY, toggleVerticalMode } from "@/lib/reading-prefs";
+import { openLocalQuote } from "@/lib/static-blocks-client";
 
 import { useTheme } from "./ThemeProvider";
 
-interface ChapterItem {
-  id: string;
-  title: string;
-  category: string;
-  summary: string;
-}
-
-interface ConceptItem {
-  id: string;
-  name: string;
-  summary: string;
-}
-
-interface FableItem {
-  id: string;
-  name: string;
-  chapter: string;
-  chapterId: string;
-  passageId: string;
-  summary: string;
-  moral: string;
-  keywords?: string[];
-}
-
-interface QuoteItem {
-  id: string;
-  text: string;
-  chapter: string;
-  chapterId: string;
-  passageId: string;
-  theme: string;
-  explanation?: string;
-}
-
-interface LazyData {
-  chapters: ChapterItem[];
-  concepts: ConceptItem[];
-  fables: FableItem[];
-  quotes: QuoteItem[];
-}
-
-// 模块级缓存：避免多次打开重复加载
-let cachedData: LazyData | null = null;
-let dataLoadingPromise: Promise<LazyData> | null = null;
-
-function loadCorpusData(): Promise<LazyData> {
-  if (cachedData) {
-    return Promise.resolve(cachedData);
-  }
-  if (!dataLoadingPromise) {
-    dataLoadingPromise = Promise.all([
-      import("@/data/chapters/metadata"),
-      import("@/data/concepts"),
-      import("@/data/fables.json"),
-      import("@/data/quotes.json"),
-    ]).then(([metaModule, conceptsModule, fablesModule, quotesModule]) => {
-      const data: LazyData = {
-        chapters: metaModule.chaptersMeta.map((c) => ({
-          id: c.id,
-          title: c.title,
-          category: c.category,
-          summary: c.summary,
-        })),
-        concepts: conceptsModule.concepts.map((c) => ({
-          id: c.id,
-          name: c.name,
-          summary: c.summary,
-        })),
-        fables: (fablesModule.default as { fables: FableItem[] }).fables,
-        quotes: (quotesModule.default as { quotes: QuoteItem[] }).quotes,
-      };
-      cachedData = data;
-      return data;
-    });
-  }
-  return dataLoadingPromise;
-}
+type LazyData = typeof import("@/lib/catalog-search");
 
 interface PaletteActionItem {
   id: string;
-  group: "指令" | "篇章" | "哲学概念" | "寓言典故" | "名句" | "全文检索";
+  group: "指令" | CatalogItem["kind"] | "全文检索";
   title: string;
   subtitle?: string;
   badge?: string;
@@ -101,7 +27,7 @@ export default function CommandPalette({
 } = {}) {
   const [open, setOpen] = useState(initialOpen);
   const [query, setQuery] = useState("");
-  const [corpus, setCorpus] = useState<LazyData | null>(cachedData);
+  const [corpus, setCorpus] = useState<LazyData | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
   const router = useRouter();
@@ -119,7 +45,7 @@ export default function CommandPalette({
   const closeAndNavigate = useCallback(
     (url: string) => {
       closePalette();
-      router.push(url);
+      if (!openLocalQuote(url)) router.push(url);
     },
     [closePalette, router]
   );
@@ -130,11 +56,11 @@ export default function CommandPalette({
       const randomIndex = Math.floor(Math.random() * chapters.length);
       const target = chapters[randomIndex];
       if (target) {
-        closeAndNavigate(`/chapters/${target.id}`);
+        closeAndNavigate(`/chapters/${target.id}/text/`);
         return;
       }
     }
-    closeAndNavigate("/chapters/01-xiaoyao-you");
+    closeAndNavigate("/chapters/01-xiaoyao-you/text/");
   }, [corpus, closeAndNavigate]);
 
   // 1. 全局快捷键与事件监听
@@ -171,8 +97,8 @@ export default function CommandPalette({
     if (!open) return;
 
     if (!corpus) {
-      void loadCorpusData().then((data) => {
-        setCorpus(data);
+      void import("@/lib/catalog-search").then(setCorpus).catch(() => {
+        // 离线未缓存题名索引时，指令和全文检索入口仍可用。
       });
     }
 
@@ -218,10 +144,7 @@ export default function CommandPalette({
         subtitle: "切换现代横版阅读与宋元雕版立轴竖排",
         badge: "版式",
         perform: () => {
-          const isVert = document.documentElement.classList.toggle("vertical-mode");
-          try {
-            localStorage.setItem("verticalMode", isVert ? "true" : "false");
-          } catch {}
+          toggleVerticalMode();
           closePalette();
         },
       },
@@ -271,10 +194,32 @@ export default function CommandPalette({
       {
         id: "cmd-report",
         group: "指令",
-        title: "前往「庄子三十三篇研读印谱」",
-        subtitle: "研读进度、概念罗盘与研精覃思总览",
-        badge: "印谱",
+        title: "前往「南华读书图」",
+        subtitle: "阅读报告 · 私人读书手卷与三十三篇研读印谱",
+        badge: "手卷",
         perform: () => closeAndNavigate("/report"),
+      },
+      {
+        id: "cmd-almanac",
+        group: "指令",
+        title: "翻阅「思想年鉴」",
+        subtitle: "按年重读收藏、手记与旧稿",
+        badge: "年鉴",
+        perform: () => closeAndNavigate("/report/#almanac"),
+      },
+      {
+        id: "cmd-desk",
+        group: "指令",
+        title: "打开「跨篇对读台」",
+        subtitle: "两三段原文并读，留一则共同札记",
+        perform: () => closeAndNavigate("/desk/"),
+      },
+      {
+        id: "cmd-today",
+        group: "指令",
+        title: "今日如何读庄子",
+        subtitle: "按时间、兴趣与阅读基础选篇",
+        perform: () => closeAndNavigate("/reading-path/"),
       },
       {
         id: "cmd-bookmarks",
@@ -298,11 +243,11 @@ export default function CommandPalette({
         for (const ch of topChapters) {
           result.push({
             id: `top-ch-${ch.id}`,
-            group: "篇章",
+            group: "篇名",
             title: `《庄子·${ch.title}》`,
             subtitle: `${ch.category} · ${ch.summary}`,
             badge: "名篇推荐",
-            perform: () => closeAndNavigate(`/chapters/${ch.id}`),
+            perform: () => closeAndNavigate(`/chapters/${ch.id}/text/`),
           });
         }
 
@@ -310,11 +255,11 @@ export default function CommandPalette({
         for (const c of topConcepts) {
           result.push({
             id: `top-conc-${c.id}`,
-            group: "哲学概念",
+            group: "概念",
             title: `概念 · ${c.name}`,
             subtitle: c.summary,
             badge: "核心哲学",
-            perform: () => closeAndNavigate(`/concepts#${c.id}`),
+            perform: () => closeAndNavigate(`/concepts/${c.id}/`),
           });
         }
       }
@@ -331,86 +276,15 @@ export default function CommandPalette({
     result.push(...matchedCommands);
 
     if (corpus) {
-      // 篇章匹配 (至多 4 条)
-      let chapterCount = 0;
-      for (const ch of corpus.chapters) {
-        if (
-          ch.title.toLowerCase().includes(q) ||
-          ch.summary.toLowerCase().includes(q) ||
-          ch.category.toLowerCase().includes(q)
-        ) {
-          result.push({
-            id: `ch-${ch.id}`,
-            group: "篇章",
-            title: `《庄子·${ch.title}》`,
-            subtitle: `${ch.category} · ${ch.summary}`,
-            badge: ch.category,
-            perform: () => closeAndNavigate(`/chapters/${ch.id}`),
-          });
-          chapterCount++;
-          if (chapterCount >= 4) break;
-        }
-      }
-
-      // 哲学概念匹配 (至多 4 条)
-      let conceptCount = 0;
-      for (const c of corpus.concepts) {
-        if (c.name.toLowerCase().includes(q) || c.summary.toLowerCase().includes(q)) {
-          result.push({
-            id: `conc-${c.id}`,
-            group: "哲学概念",
-            title: `概念 · ${c.name}`,
-            subtitle: c.summary,
-            badge: "概念",
-            perform: () => closeAndNavigate(`/concepts#${c.id}`),
-          });
-          conceptCount++;
-          if (conceptCount >= 4) break;
-        }
-      }
-
-      // 寓言典故匹配 (至多 4 条)
-      let fableCount = 0;
-      for (const f of corpus.fables) {
-        const matchKeyword = f.keywords ? f.keywords.some((k) => k.toLowerCase().includes(q)) : false;
-        if (
-          f.name.toLowerCase().includes(q) ||
-          f.summary.toLowerCase().includes(q) ||
-          f.moral.toLowerCase().includes(q) ||
-          matchKeyword
-        ) {
-          result.push({
-            id: `fable-${f.id}`,
-            group: "寓言典故",
-            title: `寓言 · ${f.name}`,
-            subtitle: `《${f.chapter}》：${f.summary}`,
-            badge: "寓言",
-            perform: () => closeAndNavigate(`/chapters/${f.chapterId}#passage-${f.passageId}`),
-          });
-          fableCount++;
-          if (fableCount >= 4) break;
-        }
-      }
-
-      // 名句精选匹配 (至多 4 条)
-      let quoteCount = 0;
-      for (const qt of corpus.quotes) {
-        if (
-          qt.text.toLowerCase().includes(q) ||
-          qt.theme.toLowerCase().includes(q) ||
-          (qt.explanation && qt.explanation.toLowerCase().includes(q))
-        ) {
-          result.push({
-            id: `quote-${qt.id}`,
-            group: "名句",
-            title: `「${qt.text}」`,
-            subtitle: `《${qt.chapter}》· 旨归：${qt.theme}`,
-            badge: "名句",
-            perform: () => closeAndNavigate(`/chapters/${qt.chapterId}#passage-${qt.passageId}`),
-          });
-          quoteCount++;
-          if (quoteCount >= 4) break;
-        }
+      const counts = new Map<string, number>();
+      for (const { kind, id, title, detail, href } of corpus.catalogMatches(q, true)) {
+        const count = counts.get(kind) ?? 0;
+        if (count >= 4) continue;
+        counts.set(kind, count + 1);
+        result.push({
+          id, group: kind, title: kind === "篇名" ? `《庄子·${title}》` : title,
+          subtitle: detail, perform: () => closeAndNavigate(href),
+        });
       }
     }
 
@@ -419,9 +293,9 @@ export default function CommandPalette({
       id: "search-fallback",
       group: "全文检索",
       title: `全文检索「${query.trim()}」`,
-      subtitle: "检索全部三十三篇原文、注译与各家训诂考据",
+      subtitle: "南华会通 · 查原文、篇名、概念、名句与寓言",
       badge: "全文",
-      perform: () => closeAndNavigate(`/search?q=${encodeURIComponent(query.trim())}`),
+      perform: () => closeAndNavigate(`/search/?q=${encodeURIComponent(query.trim())}`),
     });
 
     return result;
@@ -535,11 +409,11 @@ export default function CommandPalette({
                     className={`shrink-0 inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[10px] font-medium tracking-widest ${
                       item.group === "指令"
                         ? "bg-[var(--color-accent-vermilion)]/15 text-[var(--color-accent-vermilion)] border border-[var(--color-accent-vermilion)]/30"
-                        : item.group === "篇章"
+                        : item.group === "篇名"
                         ? "bg-[var(--text-accent)]/15 text-[var(--text-accent)]"
-                        : item.group === "哲学概念"
+                          : item.group === "概念"
                         ? "bg-[var(--color-accent-gold)]/15 text-[var(--color-accent-gold)]"
-                        : item.group === "寓言典故"
+                            : item.group === "寓言"
                         ? "bg-[var(--color-accent-bamboo)]/15 text-[var(--color-accent-bamboo)]"
                         : item.group === "名句"
                         ? "bg-[var(--color-accent-vermilion)]/10 text-[var(--color-accent-vermilion)]"

@@ -50,7 +50,7 @@ const _chapterMap: Record<string, Chapter> = {
   "31-yufu": ch31, "32-lieyukou": ch32, "33-tianxia": ch33,
 };
 
-/** Full chapter data — 656KB. Only import this in detail pages or search. */
+/** 全部精读原文和译注，仅供构建、服务端组件和测试使用。 */
 export const chapters: Chapter[] = chaptersMeta
   .map((m) => _chapterMap[m.id])
   .filter((c): c is Chapter => Boolean(c));

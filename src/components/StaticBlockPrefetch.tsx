@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
+import { canPrefetch } from "@/lib/prefetch";
 import { clearNavigating, markNavigating } from "@/lib/route-progress";
 import { blocksSrcForPath, intendedHash, prefetchBlocks } from "@/lib/static-blocks-client";
 
@@ -73,8 +74,9 @@ export default function StaticBlockPrefetch() {
       const path = href.split(/[?#]/)[0] ?? "";
       const src = blocksSrcForPath(path);
       if (!src || blocksSrcForPath(window.location.pathname) === src) return;
-      if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData && e.type !== "click") return;
-      if (e.type === "click") intendedHash.set(src, href.includes("#") ? href.slice(href.indexOf("#")) : "");
+      if (e.type !== "click" && !canPrefetch()) return;
+      // blocks.json 失败改用整页导航时也要保留 ?find= 和段落锚点。
+      if (e.type === "click") intendedHash.set(src, href.slice(path.length));
       warm(src, path, e.type === "click");
     };
     const opts = { capture: true, passive: true } as const;

@@ -12,6 +12,7 @@ export interface Quote {
   passageId: string;
   theme: string;
   explanation: string;
+  translation?: "本站试译" | "参考译文";
 }
 
 type PaperStyleId = "chengxin" | "xuanyan" | "zhuyun";
@@ -170,6 +171,8 @@ export default function CardMaker({ quotes }: { quotes: Quote[] }) {
       const params = new URLSearchParams(window.location.search);
       const textParam = params.get("text");
       const chapterParam = params.get("chapter");
+      const source = params.get("source");
+      const translation = source === "本站试译" || source === "参考译文" ? source : undefined;
 
       if (textParam) {
         const cleanedText = textParam.trim();
@@ -182,8 +185,11 @@ export default function CardMaker({ quotes }: { quotes: Quote[] }) {
           chapter: cleanedChapter,
           chapterId: "",
           passageId: "",
-          theme: "读者摘句",
-          explanation: `此句由读者在《庄子 · ${cleanedChapter}》研读过程中划词制笺，一键生成宋刻文人笺纸海报。`,
+          theme: translation ?? "读者摘句",
+          ...(translation ? { translation } : {}),
+          explanation: translation
+            ? `摘自《庄子 · ${cleanedChapter}》的${translation}，不是古文原句。`
+            : `此句由读者在《庄子 · ${cleanedChapter}》研读过程中划词制笺，一键生成宋刻文人笺纸海报。`,
         });
         setCustomText(cleanedText);
         setCustomChapter(cleanedChapter);
@@ -404,7 +410,7 @@ export default function CardMaker({ quotes }: { quotes: Quote[] }) {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
 
-        const titleText = `庄子 · ${quote.chapter}`;
+        const titleText = `庄子 · ${quote.chapter}${quote.translation ? ` · ${quote.translation}` : ""}`;
         for (let c = 0; c < titleText.length; c++) {
           ctx.fillText(titleText[c] ?? "", rightStartX, topY + 12 + c * 20);
         }
@@ -476,7 +482,7 @@ export default function CardMaker({ quotes }: { quotes: Quote[] }) {
   const download = () => {
     if (!canvasRef.current || !quote) return;
     const link = document.createElement("a");
-    link.download = `庄子名言-${quote.chapter}-${paperStyle}.png`;
+    link.download = `庄子${quote.translation ?? "名言"}-${quote.chapter}-${paperStyle}.png`;
     link.href = canvasRef.current.toDataURL("image/png");
     link.click();
   };
@@ -662,7 +668,7 @@ export default function CardMaker({ quotes }: { quotes: Quote[] }) {
           height={340}
           style={{ width: 620, height: "auto", aspectRatio: "620 / 340" }}
           role="img"
-          aria-label={quote ? `金句笺纸：${quote.text} ——《庄子 · ${quote.chapter}》` : "金句笺纸"}
+          aria-label={quote ? `${quote.translation ?? "金句"}笺纸：${quote.text} ——《庄子 · ${quote.chapter}》` : "金句笺纸"}
           className="rounded-lg shadow-lg border border-black/10 max-w-full transition-transform"
         />
       </div>

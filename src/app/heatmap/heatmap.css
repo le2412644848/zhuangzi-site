@@ -1,0 +1,49 @@
+.research.heat-leaf { width: min(93%, 78rem); }
+.heat-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .8rem; }
+.heat-key { font-size: .92rem; line-height: 1.8; color: var(--text-secondary); margin: 1rem 0; }
+.heat-scroll {
+  --head: 5.2rem;
+  max-height: 72svh;
+  overflow: auto;
+  scrollbar-color: var(--border-strong) transparent;
+  scroll-padding: 6rem 0 2rem;
+  border-block: var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.heat-scroll table {
+  width: 100%;
+  min-width: 72rem;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 1px;
+  text-align: center;
+  font-size: .86rem;
+}
+.heat-scroll thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-secondary); }
+.heat-scroll thead span { writing-mode: vertical-rl; letter-spacing: .16em; padding: .6rem 0; }
+.heat-scroll th { font-weight: 500; }
+.heat-scroll tr > :first-child, .heat-scroll tr > :nth-child(2) {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: var(--head);
+  background: var(--bg-primary);
+  box-shadow: 0 0 0 1px var(--bg-primary);
+}
+.heat-scroll tr > :nth-child(2) { left: calc(var(--head) + 1px); width: 3.6rem; color: var(--seal); }
+.heat-scroll thead tr > :nth-child(-n+2) { z-index: 3; }
+.heat-scroll tr > :is(:nth-child(10), :nth-child(25)) { border-left: 1px solid var(--border-strong); }
+.heat-scroll a { display: grid; align-items: center; font-size: .98rem; }
+.heat-scroll tbody :is(td, th) { border-bottom: 1px solid var(--border-light); }
+.heat-scroll tbody tr:is(:focus-within, :hover) { outline: 1px solid var(--seal); }
+.heat-scroll td[style] { background: color-mix(in srgb, var(--book-ink) var(--i), var(--bg-primary)); }
+.heat-scroll [data-hi] { color: var(--bg-primary); }
+@media (min-width: 1245px) {
+  .research.heat-leaf .heat-jump { display: none; }
+}
+@media (max-width: 600px) {
+  .heat-tools { gap: .35rem 1rem; }
+  .heat-scroll { --head: 3.7rem; }
+  .heat-scroll tr > :nth-child(2) { width: 3.1rem; }
+  .heat-key { margin-bottom: .2rem; font-size: .85rem; }
+}

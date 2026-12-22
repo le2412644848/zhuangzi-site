@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { loadChapterNotes } from "@/lib/chapter-notes";
 import type { KaojuEntry } from "@/lib/kaoju-utils";
 
 interface KaojuSectionProps {
@@ -12,24 +13,6 @@ interface KaojuSectionProps {
   count: number;
   /** 取陈鼓应注还是方勇训诂 */
   kind: "chen" | "fang";
-}
-
-interface ChapterKaojuData {
-  passages?: Record<string, Record<"chen" | "fang", KaojuEntry[] | undefined> | undefined>;
-}
-
-/** 篇级考据数据模块级缓存：每个篇章只 fetch 一次网络请求，后续段落直接复用 Promise */
-const kaojuDataCache = new Map<string, Promise<ChapterKaojuData | null>>();
-
-function loadChapterKaojuData(chapterId: string): Promise<ChapterKaojuData | null> {
-  let p = kaojuDataCache.get(chapterId);
-  if (!p) {
-    p = fetch(`/data/kaoju/${chapterId}.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<ChapterKaojuData>) : null))
-      .catch(() => null);
-    kaojuDataCache.set(chapterId, p);
-  }
-  return p;
 }
 
 /**
@@ -45,17 +28,11 @@ export default function KaojuSection({ title, chapterId, passageId, count, kind 
 
   const handleToggle = async (e: React.SyntheticEvent<HTMLDetailsElement>) => {
     const open = e.currentTarget.open;
-    if (!open || entries !== null || loading) return;
+    if (!open || entries?.length || loading) return;
     setLoading(true);
-    try {
-      const data = await loadChapterKaojuData(chapterId);
-      const list = data?.passages?.[passageId]?.[kind];
-      setEntries(list ?? []);
-    } catch {
-      setEntries([]);
-    } finally {
-      setLoading(false);
-    }
+    const data = await loadChapterNotes(chapterId);
+    setEntries(data?.passages[passageId]?.[kind] ?? []);
+    setLoading(false);
   };
 
   return (
@@ -112,8 +89,8 @@ export default function KaojuSection({ title, chapterId, passageId, count, kind 
           ))}
         </div>
       )}
-      {entries && entries.length === 0 && (
-        <p className="mt-2 pl-3 text-xs text-[var(--text-muted)]">暂无注文。</p>
+      {!loading && entries && entries.length === 0 && (
+        <p className="mt-2 pl-3 text-xs text-[var(--text-muted)]" role="status">未能载入注文，请重新展开以重试。</p>
       )}
     </details>
   );

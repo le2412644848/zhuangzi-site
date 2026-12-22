@@ -1,11 +1,16 @@
+import "./catalog.css";
+
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { ChapterProgressBadges } from "@/components/ChapterProgressBadge";
 import StaticBlock from "@/components/StaticBlock";
 import { chaptersMeta } from "@/data/chapters/metadata";
+import { volumes } from "@/lib/chapters";
 import { buildPageMetadata, canonicalUrl, SITE_URL } from "@/lib/site";
 import { jsonLdString, registerStaticBlocks, staticBlocksRev } from "@/lib/static-html";
 
+import CatalogView from "./CatalogView";
 import { CHAPTER_LIST_SRC as SRC, chapterListBlocks } from "./list-blocks";
 
 export const metadata: Metadata = buildPageMetadata({
@@ -31,8 +36,7 @@ const bookJsonLd = {
       "@id": `${SITE_URL}/#book`,
       name: "庄子",
       alternateName: ["南华真经", "莊子"],
-      inLanguage: "zh-Hant",
-      numberOfPages: chaptersMeta.length,
+      inLanguage: ["zh-Hans", "zh-Hant"],
       url: canonicalUrl("/chapters"),
       author: {
         "@type": "Person",
@@ -42,12 +46,12 @@ const bookJsonLd = {
       },
       hasPart: chaptersMeta.map((ch) => ({
         "@type": "Chapter",
-        "@id": `${canonicalUrl(`/chapters/${ch.id}`)}#chapter`,
+        "@id": canonicalUrl(`/chapters/${ch.id}/text`),
         name: ch.title,
         position: ch.order,
         description: ch.summary,
         isPartOf: { "@id": `${SITE_URL}/#book` },
-        url: canonicalUrl(`/chapters/${ch.id}`),
+        url: canonicalUrl(`/chapters/${ch.id}/text`),
       })),
     },
     {
@@ -66,7 +70,17 @@ export default function ChaptersPage() {
   return (
     <>
       <StaticBlock src={SRC} rev={rev} id="ld" as="script" type="application/ld+json" ssrOnly />
-      <StaticBlock src={SRC} rev={rev} id="body" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16" />
+      <div className="chapter-catalog">
+        <header className="catalog-header">
+          <h1>篇章目录</h1>
+          <nav aria-label="分卷索引">
+            {volumes.map(({ id, title }) => <a key={id} href={`#${id}`}>{title}</a>)}
+            <Link href="/search/" prefetch={false}>全文检索</Link>
+          </nav>
+          <CatalogView />
+        </header>
+        <StaticBlock src={SRC} rev={rev} id="body" />
+      </div>
       <ChapterProgressBadges />
     </>
   );

@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import DeskPick from "@/components/DeskPick";
 import { isBookmarked, toggleBookmark } from "@/lib/annotations";
 import { toggleImmersive, useImmersive } from "@/lib/immersive";
-import { subscribePassageClass } from "@/lib/passage-dom";
+import { originalText, subscribePassageClass } from "@/lib/passage-dom";
+import { passageHref } from "@/lib/passage-number";
+import { usePassageSpeech } from "@/lib/use-passage-speech";
 
 interface PassageToolbarProps {
   chapterId: string;
@@ -32,8 +35,7 @@ function Icon({ name, className, fill, strokeWidth }: { name: string; className:
  * 不通过 props 传原文 —— 那会让原文被序列化第二遍进 RSC 载荷。
  */
 function getOriginalFromDom(el: HTMLElement): string {
-  const root = el.closest("[data-passage-root]");
-  return root?.querySelector(".annotated-original .original-text")?.textContent ?? "";
+  return originalText(el.closest("[data-passage-root]"));
 }
 
 /**
@@ -69,13 +71,15 @@ function usePassageClassState(passageId: string, cls: string) {
  */
 export default function PassageToolbar({ chapterId, passageId, chapterTitle, passageNum }: PassageToolbarProps) {
   const [bookmarked, setBookmarked] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
+  const { speaking, handleSpeak } = usePassageSpeech();
   const [linkCopied, setLinkCopied] = useState(false);
   const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const copyButton = useRef<HTMLButtonElement>(null);
   const [copied, setCopied] = useState(false);
-  const isSpeakingRef = useRef(false);
+  const [expanded, setExpanded] = useState(false);
   const immersive = useImmersive();
   const pinyinOn = usePassageClassState(passageId, "pinyin-on");
+  const annotationOn = usePassageClassState(passageId, "annotation-on");
   const splitOn = usePassageClassState(passageId, "split-view");
 
   useEffect(() => {
@@ -84,15 +88,41 @@ export default function PassageToolbar({ chapterId, passageId, chapterTitle, pas
     setBookmarked(isBookmarked(chapterId, passageId));
   }, [chapterId, passageId]);
 
-  // 复制菜单：点击外部关闭
+  // 焦点随菜单进入，避免方向键仍被篇章快捷键当作翻篇。
   useEffect(() => {
     if (!copyMenuOpen) return;
-    const close = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest("[data-copy-menu]")) setCopyMenuOpen(false);
+    const group = copyButton.current?.parentElement;
+    group?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const close = (e: Event) => {
+      if (!group?.contains(e.target as Node)) setCopyMenuOpen(false);
     };
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("focusin", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("focusin", close);
+    };
   }, [copyMenuOpen]);
+
+  const dismissCopyMenu = () => {
+    setCopyMenuOpen(false);
+    copyButton.current?.focus({ preventScroll: true });
+  };
+
+  const onCopyKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!copyMenuOpen) return;
+    if (event.key === "Escape" || (event.key === "Tab" && event.shiftKey)) {
+      event.preventDefault();
+      dismissCopyMenu();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    const index = items.findIndex((item) => item === document.activeElement);
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    items[(index + step + items.length) % items.length]?.focus();
+  };
 
   /** 复制（原文 / 带出处引用两种格式），复制后短暂显示已复制 */
   const doCopy = (el: HTMLElement, mode: "plain" | "cite") => {
@@ -100,12 +130,12 @@ export default function PassageToolbar({ chapterId, passageId, chapterTitle, pas
     if (!original) return;
     let text = original;
     if (mode === "cite") {
-      const url = `${window.location.origin}/chapters/${chapterId}#passage-${passageId}`;
+      const url = window.location.origin + passageHref(chapterId, passageId);
       const title = chapterTitle ?? chapterId;
-      text = `${original}\n\n——《庄子·${title}》${passageNum ? ` · 第${passageNum}节` : ""}\n${url}`;
+      text = `${original}\n\n——《庄子·${title}》选段精读${passageNum ? ` · 第${passageNum}节` : ""}\n${url}`;
     }
     navigator.clipboard.writeText(text);
-    setCopyMenuOpen(false);
+    dismissCopyMenu();
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
   };
@@ -119,104 +149,15 @@ export default function PassageToolbar({ chapterId, passageId, chapterTitle, pas
   /** 在所在段落根节点上切换 CSS 类（分栏/拼音/批注的显示状态） */
   const toggleRootClass = (e: React.MouseEvent<HTMLElement>, cls: string) => {
     const root = (e.currentTarget as HTMLElement).closest("[data-passage-root]");
-    if (root) root.classList.toggle(cls);
+    if (root?.classList.toggle(cls) && cls === "split-view") {
+      const translation = root.querySelector<HTMLDetailsElement>("details.translation-block");
+      if (translation) translation.open = true;
+    }
   };
 
-  const getPassageRoot = useCallback(() => {
-    const anchor = document.getElementById(`passage-${passageId}`);
-    return anchor?.querySelector<HTMLElement>("[data-passage-root]") ?? null;
-  }, [passageId]);
-
-  const cleanupSpeech = useCallback(() => {
-    isSpeakingRef.current = false;
-    if ("speechSynthesis" in window) {
-      speechSynthesis.cancel();
-    }
-    const root = getPassageRoot();
-    if (root) {
-      root.classList.remove("speech-active-passage");
-      root.querySelectorAll(".trans-sent.sent-speaking-active").forEach((el) => {
-        el.classList.remove("sent-speaking-active");
-      });
-    }
-    setSpeaking(false);
-  }, [getPassageRoot]);
-
-  // 监听全局朗读事件：若其他段落触发朗读，立即重置本段朗读波浪动画与高亮
-  useEffect(() => {
-    const handleSpeechStart = (e: Event) => {
-      const customEvent = e as CustomEvent<{ passageId?: string }>;
-      if (customEvent.detail?.passageId !== passageId) {
-        cleanupSpeech();
-      }
-    };
-    window.addEventListener("zhuangzi:speech-start", handleSpeechStart);
-    return () => {
-      window.removeEventListener("zhuangzi:speech-start", handleSpeechStart);
-      cleanupSpeech();
-    };
-  }, [passageId, cleanupSpeech]);
-
-  const handleSpeak = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    if (!("speechSynthesis" in window)) return;
-    if (speaking) {
-      cleanupSpeech();
-      return;
-    }
-    const original = getOriginalFromDom(e.currentTarget);
-    if (!original) return;
-    const root = getPassageRoot();
-    if (!root) return;
-
-    cleanupSpeech();
-    window.dispatchEvent(new CustomEvent("zhuangzi:speech-start", { detail: { passageId } }));
-
-    root.classList.add("speech-active-passage");
-    isSpeakingRef.current = true;
-    setSpeaking(true);
-
-    // 将段落原文按句末标点切分为句子队列
-    const sents = original.match(/[^。！？；]+[。！？；”’』」]?/g) || [original];
-    const transSents = Array.from(root.querySelectorAll<HTMLElement>(".translation-text .trans-sent"));
-
-    const playSentence = (index: number) => {
-      if (!isSpeakingRef.current || index >= sents.length) {
-        cleanupSpeech();
-        return;
-      }
-
-      // 「字随声动」：同步高亮右侧译文中对应的句子
-      if (transSents.length > 0) {
-        transSents.forEach((el) => el.classList.remove("sent-speaking-active"));
-        let target: HTMLElement | null | undefined = root.querySelector<HTMLElement>(`.translation-text .trans-sent[data-sent-idx="${index}"]`);
-        if (!target) {
-          const mappedIdx = Math.min(transSents.length - 1, Math.floor((index / sents.length) * transSents.length));
-          target = transSents[mappedIdx];
-        }
-        if (target) {
-          target.classList.add("sent-speaking-active");
-        }
-      }
-
-      const utterance = new SpeechSynthesisUtterance(sents[index]);
-      utterance.lang = "zh-CN";
-      utterance.rate = 0.7;
-      utterance.onend = () => {
-        if (!isSpeakingRef.current) return;
-        playSentence(index + 1);
-      };
-      utterance.onerror = () => {
-        cleanupSpeech();
-      };
-      speechSynthesis.speak(utterance);
-    };
-
-    playSentence(0);
-  }, [cleanupSpeech, getPassageRoot, passageId, speaking]);
-
   return (
-    <div className="sticky top-14 z-30 flex justify-end mb-1 transition-opacity duration-200 passage-toolbar">
-      <div className="flex items-center gap-0.5 bg-[var(--bg-card)]/90 backdrop-blur-sm rounded-lg border border-[var(--border-light)] shadow-sm px-1 py-0.5">
+    <div className="passage-toolbar no-print">
+      <div className="flex items-center gap-0.5">
         {/* Bookmark */}
         <button onClick={handleBookmark}
           className={`p-1.5 rounded hover:bg-[var(--hover-bg)] transition-colors ${bookmarked ? "text-[var(--text-accent)]" : "text-[var(--text-muted)]"}`}
@@ -225,13 +166,23 @@ export default function PassageToolbar({ chapterId, passageId, chapterTitle, pas
           <Icon name="star" className="w-3.5 h-3.5" fill={bookmarked ? "currentColor" : "none"} strokeWidth={1.5} />
         </button>
         {/* Annotate */}
-        <button onClick={(e) => toggleRootClass(e, "annotation-on")}
+        <button onClick={(e) => toggleRootClass(e, "annotation-on")} aria-expanded={annotationOn}
           className="p-1.5 rounded hover:bg-[var(--hover-bg)] text-[var(--text-muted)] hover:text-[var(--text-accent)] transition-colors" aria-label="批注">
           <Icon name="pencil" className="w-3.5 h-3.5" fill="none" strokeWidth={1.5} />
         </button>
+        {!immersive && (
+          <button type="button" className="tool-disclosure" aria-expanded={expanded}
+            aria-label={expanded ? "收起本节工具" : "展开本节工具"}
+            onClick={() => {
+              setCopyMenuOpen(false);
+              setExpanded(!expanded);
+            }}>{expanded ? "收起" : "更多"}</button>
+        )}
+        {(expanded || immersive) && <>
         {/* Copy（点击展开：复制原文 / 带出处引用） */}
-        <div className="relative" data-copy-menu>
+        <div className="relative" data-copy-menu onKeyDown={onCopyKey}>
           <button
+            ref={copyButton}
             onClick={() => setCopyMenuOpen((v) => !v)}
             aria-haspopup="menu"
             aria-expanded={copyMenuOpen}
@@ -252,6 +203,7 @@ export default function PassageToolbar({ chapterId, passageId, chapterTitle, pas
             >
               <button
                 role="menuitem"
+                tabIndex={-1}
                 onClick={(e) => doCopy(e.currentTarget, "plain")}
                 className="block w-full px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)] transition-colors"
               >
@@ -259,6 +211,7 @@ export default function PassageToolbar({ chapterId, passageId, chapterTitle, pas
               </button>
               <button
                 role="menuitem"
+                tabIndex={-1}
                 onClick={(e) => doCopy(e.currentTarget, "cite")}
                 className="block w-full px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)] transition-colors"
               >
@@ -269,7 +222,7 @@ export default function PassageToolbar({ chapterId, passageId, chapterTitle, pas
         </div>
         {/* Permalink */}
         <button onClick={() => {
-          const url = `${window.location.origin}/chapters/${chapterId}#passage-${passageId}`;
+          const url = window.location.origin + passageHref(chapterId, passageId);
           navigator.clipboard.writeText(url);
           setLinkCopied(true);
           setTimeout(() => setLinkCopied(false), 1500);
@@ -314,6 +267,8 @@ export default function PassageToolbar({ chapterId, passageId, chapterTitle, pas
             <Icon name="speaker" className="w-3.5 h-3.5" fill="none" strokeWidth={1.5} />
           )}
         </button>
+        <DeskPick passageId={passageId} reader />
+        </>}
       </div>
     </div>
   );

@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { JIAZHU_MODE_KEY, READING_SETTINGS_KEY, readingCssValue, readReadingPrefs } from "@/lib/reading-prefs";
 import type { SoundMode, StudyAudioEngine } from "@/lib/study-audio";
 
+import VerticalModeToggle from "./VerticalModeToggle";
+
 const textSettings = [
   { key: "fontSize", label: "字号", values: ["sm", "base", "lg", "xl"], labels: ["小", "中", "大", "特大"] },
   { key: "lineHeight", label: "行距", values: ["1.6", "1.9", "2.2", "2.5"], labels: ["窄", "标准", "宽", "特宽"] },
@@ -99,9 +101,10 @@ export default function ReadingSettingsPanel({ open, onClose }: { open: boolean;
     <>
       {/* 点击遮罩关闭：装饰性背景，对读屏隐藏（键盘用 Escape） */}
       <div className="fixed inset-0 z-40" onClick={() => onClose()} aria-hidden="true" />
-      <div className="absolute right-0 top-full mt-2 z-50 w-64 p-3.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl animate-fade-in text-[var(--text-primary)]">
-        <div className="text-xs font-semibold text-[var(--text-accent)] mb-3 pb-1 border-b border-[var(--border-light)] tracking-[0.06em]">
+      <div className="absolute right-0 top-full mt-2 z-50 w-64 max-h-[80dvh] overflow-y-auto p-3.5 rounded-md border border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl animate-fade-in text-[var(--text-primary)]">
+        <div className="flex items-center justify-between text-sm font-semibold text-[var(--text-accent)] mb-3 pb-2 border-b border-[var(--border-light)] tracking-[0.06em]">
           阅读与书斋设置
+          <VerticalModeToggle />
         </div>
 
         {/* 1. 排版设置 */}

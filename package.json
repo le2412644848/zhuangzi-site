@@ -6,12 +6,16 @@
     "node": ">=22"
   },
   "scripts": {
+    "predev": "node scripts/gen-lazy-data.mjs",
     "dev": "next dev",
     "build": "node scripts/validate-data.mjs && node scripts/gen-og-images.mjs && node scripts/gen-lazy-data.mjs && next build && node scripts/fix-rsc-payload-paths.mjs && node scripts/clean-duplicate-payload.mjs && node scripts/inject-csp-meta.mjs && node scripts/bump-sw-version.mjs",
     "start": "wrangler pages dev out --port 8788",
     "lint": "eslint --cache --cache-location .cache/eslint/ --max-warnings 0 \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"scripts/**/*.mjs\" \"functions/**/*.js\" \"public/sw.js\" \"*.{ts,mts,mjs}\"",
+    "pretypecheck": "node scripts/gen-lazy-data.mjs --search-only",
     "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/gen-lazy-data.mjs",
     "test": "vitest run",
+    "pretest:watch": "node scripts/gen-lazy-data.mjs",
     "test:watch": "vitest",
     "verify": "npm run typecheck && npm run lint && node scripts/validate-data.mjs && npm run test",
     "budget": "node scripts/check-budget.mjs",

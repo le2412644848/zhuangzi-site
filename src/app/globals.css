@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./font-faces.css";
+@import "./navigation.css";
 
 /* ============================================
    莊子數位典藏 · Design System v2.0
@@ -27,7 +28,7 @@
      现代白话与界面启用系统字库 + 超纲生僻字专用回退（Zhuangzi Rare）。 */
   --font-serif: "LXGW WenKai", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", "Droid Sans Fallback", "Zhuangzi Rare", serif;
   --font-classical: "Zhuangzi Serif", "LXGW WenKai", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "WenQuanYi Micro Hei", serif;
-  --font-sans: "Inter", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif;
+  --font-sans: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
 
   /* ── Animation ── */
@@ -166,6 +167,28 @@
 
 :root {
   --shadow-md: 0 4px 16px rgba(42, 34, 24, 0.06);
+  --paper-wash: color-mix(in srgb, var(--bg-primary) 64%, transparent);
+  --seal: var(--color-accent-vermilion);
+  --book-ink: color-mix(in srgb, var(--text-primary) 75%, var(--color-accent-bamboo));
+  --leaf-width: min(84%, 74rem);
+  --nav-height: 4.75rem;
+}
+
+.bamboo { --branch: url("/ink/bamboo.webp"); }
+.pine { --branch: url("/ink/pine.webp"); }
+.plum { --branch: url("/ink/plum.webp"); }
+
+.chapter-painting {
+  display: block;
+  width: 100%;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+
+/* 夜读时纸色融入底色，保留画中的朱砂、石青。 */
+.dark .chapter-painting {
+  mix-blend-mode: screen;
+  filter: invert(1) hue-rotate(180deg) brightness(.78) saturate(.91);
 }
 
 /* ============================================
@@ -199,6 +222,8 @@
    ============================================ */
 body {
   background-color: var(--bg-primary);
+  background-image: linear-gradient(var(--paper-wash), var(--paper-wash)), url("/ink/paper.webp");
+  background-blend-mode: normal, multiply;
   color: var(--text-primary);
   transition: background-color var(--duration-normal) var(--ease-out-expo),
               color var(--duration-normal) var(--ease-out-expo);
@@ -206,7 +231,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2, .section-heading, .original-text, .seal-char, .seal-char-lg, .vertical-extract {
+h1, h2, .section-heading, .original-text, .seal-char, .seal-char-lg {
   font-family: var(--font-classical);
 }
 
@@ -217,7 +242,16 @@ h1, h2, .section-heading, .original-text, .seal-char, .seal-char-lg, .vertical-e
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 4rem;
+  scroll-padding-top: calc(var(--nav-height) + 1rem);
+}
+
+button:not(:disabled), summary { cursor: pointer; }
+
+@media (max-width: 1023px) {
+  :root {
+    --leaf-width: 90%;
+    --nav-height: 4rem;
+  }
 }
 
 /* ============================================
@@ -279,43 +313,22 @@ html {
   border-radius: 0 4px 4px 0;
 }
 
-/* ============================================
-   Card Styles
-   视觉复审 v2（设计升级规范五.2）：
-   - hover 微浮动 -4px（原 -1px，不够明显）
-   - 边框 hover 改为 accent 40% 透明（原实色 text-accent，过重）
-   - 阴影换暖调檀木调（原灰墨 shadow-md），更温润
-   - 过渡 300ms ease-out（原 ease-out-expo，规范统一为 ease-out）
-   阴影 rgba 用 --shadow-rgb 基色，随主题切换（深色为纯黑）。
-   ============================================ */
-.card {
-  border-radius: 12px;
-  border: 1px solid var(--border-light);
-  background: var(--bg-card);
-  transition: all var(--duration-normal) ease-out;
-  box-shadow: 0 2px 10px rgba(var(--shadow-rgb), 0.04);
-}
-
-.card:hover {
-  border-color: color-mix(in srgb, var(--text-accent) 40%, transparent);
-  box-shadow: 0 12px 32px rgba(var(--shadow-rgb), 0.12);
-  transform: translateY(-4px);
+/* 阅读中的纸页保持静止，只有可操作条目响应悬停。 */
+.card, .card-interactive {
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--bg-card) 63%, transparent);
 }
 
 .card-interactive {
-  border-radius: 12px;
-  border: 1px solid var(--border-light);
-  background: var(--bg-card);
   cursor: pointer;
-  transition: all var(--duration-normal) ease-out;
-  box-shadow: 0 2px 10px rgba(var(--shadow-rgb), 0.04);
+  transition: border-color 200ms, box-shadow 200ms, background-color 200ms;
 }
 
-.card-interactive:hover {
+.card-interactive:hover, .card-interactive:focus-visible {
   border-color: color-mix(in srgb, var(--text-accent) 40%, transparent);
-  box-shadow: 0 12px 32px rgba(var(--shadow-rgb), 0.12);
+  box-shadow: 0 5px 18px rgba(var(--shadow-rgb), 0.06);
   background: var(--bg-card-hover);
-  transform: translateY(-4px);
 }
 
 /* ============================================
@@ -348,34 +361,22 @@ html {
   transform: translateY(-50%) scaleY(1);
 }
 
-/* Hero decorative gradient */
-.hero-gradient {
-  background:
-    radial-gradient(ellipse 80% 60% at 50% 30%, rgba(184, 151, 90, 0.06) 0%, transparent 70%),
-    radial-gradient(ellipse 60% 80% at 80% 60%, rgba(139, 94, 60, 0.04) 0%, transparent 60%),
-    var(--bg-primary);
-}
-
-.dark .hero-gradient {
-  background:
-    radial-gradient(ellipse 80% 60% at 50% 30%, rgba(212, 184, 122, 0.04) 0%, transparent 70%),
-    radial-gradient(ellipse 60% 80% at 80% 60%, rgba(200, 149, 106, 0.03) 0%, transparent 60%),
-    var(--bg-primary);
-}
-
 /* Ink wash decorative divider */
 .ink-divider {
-  width: 120px;
-  height: 2px;
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--text-accent) 20%,
-    var(--text-accent) 80%,
-    transparent
-  );
-  opacity: 0.3;
+  width: 142px;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--border-strong) 40%, transparent 40% 60%, var(--border-strong) 60%, transparent);
   margin: 2rem auto;
+}
+
+.ink-divider::before {
+  content: "";
+  display: block;
+  margin: auto;
+  width: 8px;
+  height: 8px;
+  background: var(--seal);
+  transform: translateY(-4px) rotate(45deg);
 }
 
 /* Chapter number badge */
@@ -394,27 +395,81 @@ html {
   border: 1px solid rgba(139, 94, 60, 0.12);
 }
 
-/* Stat number with decorative treatment
-   注意：-webkit-text-fill-color: transparent 一旦渐变失效（CSS 变量缺失/
-   clip 不支持），文字会完全不可见。改为：默认纯色（AA 对比度可控），
-   仅在支持 background-clip: text 时叠加渐变。 */
-.stat-number {
-  font-size: 2.5rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--text-accent);
-}
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .stat-number {
-    background: linear-gradient(135deg, var(--text-accent), var(--color-accent-gold));
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    color: transparent;
-  }
+/* Section heading */
+.collection-heading {
+  position: relative;
+  font-family: var(--font-classical);
+  margin: -1.5rem 0 2rem;
+  padding: 1.8rem 0;
+  border-bottom: 1px solid var(--border-strong);
 }
 
-/* Section heading */
+.collection-heading::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(30%, 16rem);
+  background: var(--branch) right center / auto 115% no-repeat;
+  mask-image: linear-gradient(to right, transparent, black 65%);
+  mix-blend-mode: multiply;
+  opacity: .72;
+}
+.dark .collection-heading::before { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+.collection-heading::after {
+  content: "";
+  position: absolute;
+  inset: auto auto -1px 0;
+  background: var(--seal);
+  width: 3rem;
+  height: 2px;
+}
+.collection-heading h1 {
+  font-size: clamp(2rem, 3vw, 2.4rem);
+  color: var(--book-ink);
+  font-weight: 650;
+  letter-spacing: .1em;
+}
+.collection-heading p {
+  max-width: 70%;
+  text-wrap: balance;
+  color: var(--text-secondary);
+  margin-top: .75rem;
+  font-size: .95rem;
+  line-height: 1.8;
+}
+.collection-search { margin: 1rem 0 1.5rem; }
+.collection-search form { max-width: none; }
+.collection-search input { border-radius: 5px; box-shadow: none; font-size: 1rem; }
+.collection-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  font-family: var(--font-classical);
+}
+.collection-filters > :is(button, a) {
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  padding: .42rem .65rem;
+  color: var(--text-secondary);
+  font-size: .895rem;
+  transition: background-color .2s, border-color .2s;
+}
+.collection-filters > :is(button, a):hover { border-color: var(--text-secondary); }
+.collection-filters > [aria-pressed="true"] {
+  background-color: var(--book-ink);
+  border-color: var(--book-ink);
+  color: var(--bg-primary);
+}
+.quote-list blockquote { font-family: var(--font-classical); color: var(--book-ink); }
+.quote-list :target { border-color: var(--seal); }
+.bookroom button { min-width: 44px; min-height: 44px; }
+@media (max-width: 600px) {
+  .collection-heading { margin-bottom: 1.25rem; padding-block: 1rem 1.25rem; }
+  .collection-heading p { font-size: .875rem; }
+  .collection-filters > :is(button, a) { padding-inline: .55rem; }
+}
+
 .section-heading {
   font-size: 1.5rem;
   font-weight: 600;
@@ -497,6 +552,12 @@ html[data-navigating]::before {
    hover 才浮现软底色提示可点击。与逐字注的虚线下划线形成层级区分
    （名句=实线金线，注词=虚线）。
    ============================================ */
+.word-anno {
+  cursor: help;
+  border-block-end: 2px dotted color-mix(in srgb, var(--text-accent) 40%, transparent);
+}
+.word-anno:is(:hover, :focus-visible) { border-color: var(--text-accent); }
+
 .quote-mark {
   color: inherit;
   text-decoration-line: underline;
@@ -601,19 +662,6 @@ html.vertical-mode .cv-auto {
   animation: fadeIn var(--duration-normal) var(--ease-out-expo) both;
 }
 
-/* Hero 禅圆呼吸微光：ensō 断笔圆 + 巨字「遊」缓慢缩放（8s 循环） */
-@keyframes hero-breathe {
-  0%, 100% { scale: 1; }
-  50% { scale: 1.03; }
-}
-
-@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  .hero-breathe {
-    animation: hero-breathe 8s var(--ease-out-expo) 4.5s infinite;
-    transform-origin: center;
-  }
-}
-
 /* ============================================
    Reduced Motion (WCAG 2.3.3 / prefers-reduced-motion)
 
@@ -632,7 +680,8 @@ html.vertical-mode .cv-auto {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* 非零时长会让原本没有过渡的边距也延后一帧，横竖排切换就会按旧版心定位。 */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 
@@ -643,23 +692,17 @@ html.vertical-mode .cv-auto {
     animation-delay: 0ms !important;
   }
 
-  /* 取消悬停位移 */
-  .card:hover {
-    transform: none;
-  }
-
-  /* 呼吸光晕冻结在初始态 */
-  .hero-breathe {
-    animation: none;
-  }
 }
 
 /* ============================================
    Vertical Reading Mode（宋刻善本卷轴长卷，ISSUE-V01）
+   横向滚动的卷轴只能用于屏幕，打印时按正文顺序自然分页。
    ============================================ */
+@media screen {
 .vertical-mode .vertical-content {
   writing-mode: vertical-rl;
   text-orientation: mixed;
+  width: 100%;
   height: min(82vh, 760px);
   height: min(82dvh, 760px);
   overflow-x: auto;
@@ -705,13 +748,13 @@ html.vertical-mode .cv-auto {
 
 .vertical-mode .vertical-content .original-text {
   writing-mode: vertical-rl;
-  font-size: 1.12rem;
+  font-size: var(--reading-fontSize);
   letter-spacing: 0.08em;
 }
 
 .vertical-mode .vertical-content .translation-text {
   writing-mode: vertical-rl;
-  font-size: 0.96rem;
+  font-size: max(1rem, calc(var(--reading-fontSize) * .88));
   letter-spacing: 0.04em;
 }
 
@@ -748,8 +791,20 @@ html.vertical-mode .cv-auto {
 
 .vertical-mode .vertical-content .passage-toolbar {
   writing-mode: horizontal-tb;
-  display: flex;
-  margin-bottom: 0.5rem;
+  position: static;
+  margin: 0 0 0 .75rem;
+}
+
+.vertical-mode .passage-toolbar > div {
+  flex-direction: column;
+  max-height: 100%;
+  overflow-y: auto;
+  backdrop-filter: none;
+}
+
+.vertical-mode .passage-toolbar [role="menu"] {
+  position: fixed;
+  inset: auto 1rem 6rem auto;
 }
 
 /* 隐藏在竖排模式下易变形的横向冗余分割线 */
@@ -766,12 +821,25 @@ html.vertical-mode .cv-auto {
 .vertical-mode .sticky {
   writing-mode: horizontal-tb;
 }
+}
 
 /* ============================================
    Print Styles
    ============================================ */
 @media print {
   .no-print { display: none !important; }
+  .chapter-content-container, .question-scroll {
+    --text-primary: #1a1a1a;
+    --text-secondary: #403b36;
+    --text-muted: #5f574e;
+    --book-ink: #1a1a1a;
+    --seal: #913127;
+    --text-accent: #69391e;
+    --reading-fontSize: 13pt;
+    --reading-lineHeight: 1.85;
+  }
+  .dark .chapter-painting { filter: none; mix-blend-mode: normal; }
+  .cv-auto { content-visibility: visible; contain-intrinsic-size: none; }
   body {
     background: white !important;
     color: #1a1a1a !important;
@@ -812,21 +880,6 @@ html.vertical-mode .cv-auto {
     padding-left: 0.75rem;
   }
 
-  /* Touch-friendly spacing */
-  .card {
-    border-radius: 10px;
-  }
-
-  .card-interactive {
-    border-radius: 10px;
-  }
-
-  /* Reduce hero padding on mobile */
-  .hero-gradient {
-    padding-top: 4rem;
-    padding-bottom: 4rem;
-  }
-
   /* Smaller headings on mobile */
   h1 { font-size: 2rem !important; }
 
@@ -857,8 +910,8 @@ html.vertical-mode .cv-auto {
     bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 
-  .chat-fab button,
-  .back-to-top {
+  .chat-fab > button,
+  .back-to-top[aria-hidden="false"] {
     width: 2.25rem !important;
     height: 2.25rem !important;
     min-height: 2.25rem !important;
@@ -868,22 +921,20 @@ html.vertical-mode .cv-auto {
     transition: opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
   }
 
-  .chat-fab button:hover,
-  .chat-fab button:focus-visible,
+  .chat-fab > button:hover,
+  .chat-fab > button:focus-visible,
   .back-to-top:hover,
   .back-to-top:focus-visible {
     opacity: 1 !important;
   }
 
-  .chat-fab button svg,
+  .chat-fab > button svg,
   .back-to-top svg {
     width: 1.1rem !important;
     height: 1.1rem !important;
   }
 
   /* 移动端章节页正文增加底部安全边距，避免最后几行与右下角悬浮按钮冲突 */
-  .reading-prose,
-  .vertical-content,
   .chapter-content-container {
     padding-bottom: 5rem;
   }
@@ -927,16 +978,17 @@ html.vertical-mode .cv-auto {
   right: calc(1rem + env(safe-area-inset-right, 0px));
 }
 
-@supports (height: 100dvh) {
-  .vertical-mode .vertical-content {
-    height: min(82dvh, 760px);
-  }
-}
-
 /* 主按钮文本色对齐 --btn-accent-text（夜读高对比度保障） */
 button.bg-\[var\(--text-accent\)\],
-.chat-fab button {
+.chat-fab > button {
   color: var(--btn-accent-text, #ffffff) !important;
+}
+
+.chat-fab > button { background: var(--book-ink); }
+
+.chat-fab[role="dialog"] {
+  max-height: 85dvh;
+  overflow-y: auto;
 }
 
 /* ============================================
@@ -945,12 +997,15 @@ button.bg-\[var\(--text-accent\)\],
 .pinyin-annotated {
   ruby-align: center;
   ruby-position: over;
+  ruby-overhang: none;
 }
 
 .pinyin-annotated rt {
-  font-size: 0.55em;
+  font-size: max(.56em, .72rem);
+  padding-inline: .16em;
+  line-height: 1.25;
   font-weight: 400;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   letter-spacing: 0;
   font-family: var(--font-sans);
   user-select: none;
@@ -962,22 +1017,19 @@ button.bg-\[var\(--text-accent\)\],
    默认值与既有样式对齐（原文 text-lg / sm:text-xl、leading-loose、
    版心 max-w-3xl），用户设置后以行内样式覆盖 :root 变量生效。 */
 :root {
-  --reading-fontSize: 1.125rem;
+  --reading-default-size: 1.125rem;
+  --reading-fontSize: var(--reading-default-size);
   --reading-lineHeight: 1.9;
   --reading-readingWidth: 48rem;
 }
 @media (min-width: 640px) {
   :root {
-    --reading-fontSize: 1.25rem;
+    --reading-default-size: 1.25rem;
   }
 }
 .reading-prose {
   font-size: var(--reading-fontSize);
   line-height: var(--reading-lineHeight);
-}
-/* 版心宽度作用于章节正文容器（原 max-w-3xl） */
-.vertical-content {
-  max-width: var(--reading-readingWidth);
 }
 
 /* ============================================
@@ -987,10 +1039,10 @@ button.bg-\[var\(--text-accent\)\],
    上切换 CSS 类实现 —— 正文保持纯 server 直出，不经过 client 祖先，
    静态导出时不会被序列化第二遍进 RSC 载荷。 */
 
-/* 工具条：hover / 键盘聚焦显示（原 JS showTools 状态等价；触屏常驻规则见上方） */
+/* 桌面工具条平时稍淡，悬停或聚焦时增强对比。 */
 .passage-toolbar {
-  opacity: 0;
-  pointer-events: none;
+  top: calc(var(--nav-height) + .4rem);
+  opacity: .8;
 }
 .group:hover > .passage-toolbar,
 .group:focus-within > .passage-toolbar {
@@ -1018,9 +1070,7 @@ button.bg-\[var\(--text-accent\)\],
   display: block;
 }
 /* 分栏时原文字号与堆叠模式保持一致行高 */
-.split-view .annotated-original .original-text {
-  font-size: 1.125rem; /* text-lg（原实现分栏列用 text-lg） */
-}
+.split-view .annotated-original .original-text { font-size: var(--reading-fontSize); }
 
 /* 拼音切换：注释版原文 ↔ 拼音版原文（PinyinSlot 懒加载挂载） */
 .annotated-original {
@@ -1029,7 +1079,7 @@ button.bg-\[var\(--text-accent\)\],
 .pinyin-original {
   display: none;
 }
-.pinyin-on .annotated-original {
+.pinyin-on:has(.pinyin-original ruby) .annotated-original {
   display: none;
 }
 .pinyin-on .pinyin-original {
@@ -1038,6 +1088,10 @@ button.bg-\[var\(--text-accent\)\],
      （此前这里没有任何排版类，注音版继承正文默认字号，行间互相重叠） */
   line-height: 2.6;
   color: var(--text-primary);
+}
+
+.vertical-mode .pinyin-original rt {
+  text-orientation: sideways;
 }
 
 /* 批注面板：默认隐藏；annotation-on 时显示 */
@@ -1053,7 +1107,9 @@ button.bg-\[var\(--text-accent\)\],
 html.immersive-mode header.site-header,
 html.immersive-mode footer.site-footer,
 html.immersive-mode .reading-progress,
+html.immersive-mode .back-to-top,
 html.immersive-mode .chapter-toc,
+html.immersive-mode .reader-nav,
 html.immersive-mode .chat-fab {
   display: none !important;
 }
@@ -1061,6 +1117,7 @@ html.immersive-mode .chat-fab {
 /* 沉浸模式下段落工具条常驻显示 —— 否则退出入口藏在 hover 工具条里，
    触屏与键盘用户无法发现（WCAG 2.5.8 / 1.4.13） */
 html.immersive-mode .passage-toolbar {
+  top: .4rem;
   opacity: 1 !important;
   pointer-events: auto !important;
 }
@@ -1197,84 +1254,6 @@ html.immersive-mode .passage-toolbar {
 }
 
 /* ============================================
-   每日一则 · 线装古籍书页（阿布 · 页面布局与动效）
-   左侧竖排古典提字 + 右侧展开译注 + 朱砂缎带书签
-   ============================================ */
-.daily-passage-book {
-  position: relative;
-  background: var(--bg-card);
-  border: 1px solid var(--border-light);
-  border-radius: 12px;
-  padding: 2.25rem 1.75rem 1.75rem;
-  box-shadow: var(--shadow-md);
-}
-
-/* 线装装订线（左侧虚线装订孔） */
-.daily-passage-book::before {
-  content: "";
-  position: absolute;
-  left: 1rem;
-  top: 1.5rem;
-  bottom: 1.5rem;
-  width: 2px;
-  background: repeating-linear-gradient(
-    to bottom,
-    var(--border-strong) 0 5px,
-    transparent 5px 14px
-  );
-  border-radius: 1px;
-}
-
-/* 朱砂缎带书签 */
-.ribbon-bookmark {
-  position: absolute;
-  top: -0.7rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 20; /* 防被上方 Stats 卡片的 z-10 遮挡 */
-  background: var(--color-accent-vermilion);
-  color: #fff;
-  font-size: 0.68rem;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  padding: 0.3rem 1.2rem;
-  border-radius: 3px;
-  box-shadow: 0 2px 8px rgba(196, 90, 74, 0.35);
-  white-space: nowrap;
-}
-
-.ribbon-bookmark::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -5px;
-  transform: translateX(-50%);
-  border-left: 6px solid transparent;
-  border-right: 6px solid transparent;
-  border-top: 5px solid var(--color-accent-vermilion);
-}
-
-/* 竖排古典提字 */
-.vertical-extract {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  font-size: 1.05rem;
-  line-height: 2.1;
-  letter-spacing: 0.12em;
-  max-height: 15rem;
-  overflow: hidden;
-  color: var(--text-accent);
-  border-right: 1px solid var(--border-color);
-  padding-right: 0.75rem;
-  user-select: none;
-}
-
-/* 暗色下缎带阴影改用纯黑，避免发灰 */
-.dark .ribbon-bookmark {
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-}
-
-/* ============================================
    阅读器核心增强（Core 阅读器引擎 v4.0）
    1. 原文-译文句级呼吸对齐（.sent-sync-active）
    2. 字随声动句级跟读高亮（.sent-speaking-active, .speech-active-passage）
@@ -1341,7 +1320,7 @@ html.jiazhu-mode .jiazhu-inline {
   -webkit-user-select: none;
 }
 
-html.jiazhu-mode .vertical-mode .jiazhu-inline {
+html.jiazhu-mode.vertical-mode .jiazhu-inline {
   max-width: none;
   max-height: 16em;
   margin: 3px 0;

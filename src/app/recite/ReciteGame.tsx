@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { passageHref } from "@/lib/passage-number";
 
 export interface Quote {
+  passageId: string;
   id: string;
   text: string;
   chapter: string;
@@ -245,7 +247,7 @@ export default function ReciteGame({ quotes }: { quotes: Quote[] }) {
               {current.theme} · 《{current.chapter}》
             </span>
             <Link
-              href={`/chapters/${current.chapterId}`}
+              href={passageHref(current.chapterId, current.passageId, current.text)}
               className="text-xs text-[var(--text-muted)] hover:text-[var(--text-accent)] transition-colors"
             >
               读原文 ↗

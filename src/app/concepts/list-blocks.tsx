@@ -1,3 +1,4 @@
+import CollectionHeading from "@/components/CollectionHeading";
 import { concepts } from "@/data/concepts";
 import { internalHref, renderStatic } from "@/lib/static-html";
 
@@ -7,19 +8,7 @@ export const CONCEPT_LIST_SRC = "/concepts/blocks.json";
 export function conceptListBlocks(): Record<string, string> {
   return {
     head: renderStatic(
-      <>
-      {/* Header */}
-      <div className="max-w-3xl mx-auto text-center mb-14">
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-[0.04em] text-[var(--text-primary)] mb-3">
-          核心概念
-        </h1>
-        <p className="text-sm text-[var(--text-secondary)]">
-          庄子哲学的关键词，贯穿三十三篇的思想脉络
-        </p>
-        <div className="ink-divider" />
-      </div>
-
-      </>
+      <CollectionHeading title="核心概念" subtitle="沿着关键词，读懂三十三篇之间的联系。" art="bamboo" />
     ),
     maphead: renderStatic(
       <>

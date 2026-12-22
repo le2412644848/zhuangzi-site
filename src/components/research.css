@@ -1,0 +1,75 @@
+.research {
+  --line: 1px solid var(--border-color);
+  width: min(92%, 67rem);
+  margin: clamp(2.25rem, 4vw, 4rem) auto 5rem;
+  color: var(--book-ink);
+  font-family: var(--font-classical);
+  overflow-wrap: anywhere;
+}
+.research .collection-heading { margin-bottom: 0; }
+.research :is(button, summary, select, input, a) { min-height: 44px; }
+.research :is(button, select, input) { font-family: inherit; }
+.research :is(button, a, summary):hover { color: var(--seal); }
+.research :is(a, button, summary):focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; }
+.research :is(a, button) { scroll-margin-block: 4rem; }
+.research small { font-size: .86rem; color: var(--text-secondary); }
+.research mark {
+  color: var(--seal);
+  background: linear-gradient(transparent 68%, color-mix(in srgb, var(--seal) 12%, transparent) 68%);
+}
+.research-nav {
+  display: flex;
+  gap: clamp(1rem, 4vw, 3.25rem);
+  border-bottom: 1px solid var(--border-light);
+  margin-bottom: clamp(1.25rem, 3vw, 2.25rem);
+  color: var(--text-secondary);
+  font-size: .96rem;
+  letter-spacing: .06em;
+}
+.research-nav a, .research .ink-link, .research .ink-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.research-nav a { min-width: 44px; padding-block: .9rem; border-bottom: 2px solid transparent; }
+.research-nav [aria-current] { color: var(--seal); border-color: currentColor; }
+.research .ink-link { color: var(--text-accent); }
+.research .ink-action {
+  padding: .6rem 1.2rem;
+  color: var(--bg-primary);
+  background: var(--book-ink);
+  border-radius: 3px;
+  letter-spacing: .08em;
+}
+.research .ink-action:disabled { opacity: .58; cursor: default; }
+.research .ink-action:not(:disabled):hover { color: var(--bg-primary); background: var(--text-accent); }
+.research .rubric {
+  font-size: .88rem;
+  letter-spacing: .13em;
+  color: var(--seal);
+}
+.research .ink-choices {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+  font-size: .92rem;
+}
+.research .ink-choices > :is(a, button) {
+  min-width: 44px;
+  display: inline-grid;
+  align-content: center;
+  padding: 0 .68rem;
+  border-bottom: 2px solid transparent;
+}
+.research .ink-choices > :is([aria-current], [aria-pressed="true"]) {
+  color: var(--seal);
+  border-bottom-color: currentColor;
+}
+.research .ink-choices > :is(a, button):hover { background-color: var(--hover-bg); }
+@media (max-width: 560px) {
+  .research-nav { justify-content: space-between; gap: 0; font-size: clamp(.83rem, 3.75vw, .93rem); }
+  .research-nav a { padding-block: .7rem; }
+  .research .ink-choices > :is(a, button) { padding-inline: .5rem; }
+}

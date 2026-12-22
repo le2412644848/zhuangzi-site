@@ -16,6 +16,14 @@ export const intendedHash = new Map<string, string>();
 /** 内容已在手（水合时采集过）的页面：不必再预取 */
 export const captured = new Set<string>();
 
+// 同篇引句已在当前静态块中。pushState 不触发 hashchange，重复点击也要重新对齐。
+export function openLocalQuote(href: string) {
+  if (!href.startsWith(`${location.pathname}?find=`) || !href.includes("#passage-")) return false;
+  if (href !== location.pathname + location.search + location.hash) history.pushState(null, "", href);
+  window.dispatchEvent(new Event("zhuangzi:lookup"));
+  return true;
+}
+
 export function fetchBlocks(src: string, init?: RequestInit): Promise<Blocks> {
   return fetch(src, init)
     .then((r) => {
@@ -44,6 +52,6 @@ export function prefetchBlocks(src: string): void {
 
 /** 站内路径 → 该页 blocks.json 的路径；不是静态块页面则返回 null */
 export function blocksSrcForPath(pathname: string): string | null {
-  const m = /^\/(chapters|concepts)(\/[^/]+)?\/?$/.exec(pathname);
-  return m ? `/${m[1]}${m[2] ?? ""}/blocks.json` : null;
+  const m = /^\/(chapters(?:\/[^/]+(?:\/text)?)?|concepts(?:\/[^/]+)?|reading-routes\/[a-z-]+)\/?$/.exec(pathname);
+  return m ? `/${m[1]}/blocks.json` : null;
 }

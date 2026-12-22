@@ -1,81 +1,92 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
 
 import type { HeatmapRow } from "@/lib/concordance-data";
+import { type Edition, frequencyHref } from "@/lib/frequency";
+import { useIndexView } from "@/lib/reading-return";
 
 const WORD_COUNTS = [10, 20, 30, 50];
 
-/**
- * 词频热图表格（客户端岛）。
- * 数据由 server 页面压成「词 × 篇」的数字矩阵传入（约 4KB），
- * 不再把 116KB 的 concordance.json 打进本路由 JS。
- * 单元格样式集中在 <table> 的后代选择器上，每格只带一个 --i 变量，
- * 首屏 HTML 不再为 660 个格子各重复一整串 class + style。
- */
 export default function HeatmapTable({
   rows,
   chapters,
 }: {
-  rows: HeatmapRow[];
-  chapters: { id: string; title: string; short: string }[];
+  rows: Record<Edition, HeatmapRow[]>;
+  chapters: string[];
 }) {
-  const [maxWords, setMaxWords] = useState(20);
+  const { view, setView, region } = useIndexView<{ maxWords: number; scope: Edition; metric: "total" | "sections" }>(
+    { maxWords: 20, scope: "full", metric: "total" },
+  );
+  const { maxWords, scope, metric } = view;
+  const unit = metric === "total" ? "次" : scope === "full" ? "段" : "节";
+  const ordered = rows[scope].map((row) => ({
+    word: row.word, cells: row[metric], count: row[metric].reduce((n, value) => n + value, 0),
+  })).sort((a, b) => b.count - a.count).slice(0, maxWords);
+  const jump = (index: number) => {
+    const box = document.getElementById("heat-scroll");
+    const head = box?.querySelector("thead tr")?.children;
+    if (!box || !head) return;
+    box.scrollLeft = head[index + 2]!.getBoundingClientRect().left - head[2]!.getBoundingClientRect().left;
+  };
 
   return (
     <>
-      {/* 显示前 N 个高频词：分段按钮（视觉复审 V7-1，替换原生 select） */}
-      <div className="mb-6 flex items-center gap-2 flex-wrap">
-        <span className="text-xs text-[var(--text-secondary)]">显示前</span>
-        <div className="flex gap-1" role="group" aria-label="显示高频词数量">
-          {WORD_COUNTS.map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setMaxWords(n)}
-              aria-pressed={maxWords === n}
-              className={`min-w-[36px] px-2 py-1 text-xs rounded transition-colors ${
-                maxWords === n
-                  ? "bg-[var(--text-accent)]/12 text-[var(--text-accent)] font-medium ring-1 ring-[var(--text-accent)]/30"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-bg)]"
-              }`}
-            >
-              {n}
-            </button>
-          ))}
+      <div className="heat-tools">
+        <div className="ink-choices" role="group" aria-label="热图读本">
+          <button type="button" aria-pressed={scope === "full"} onClick={() => setView({ ...view, scope: "full" })}>全本 · 691 段</button>
+          <button type="button" aria-pressed={scope === "study"} onClick={() => setView({ ...view, scope: "study" })}>精读 · 161 节</button>
         </div>
-        <span className="text-xs text-[var(--text-secondary)]">个高频词</span>
+        <div className="ink-choices" role="group" aria-label="统计口径">
+          <button type="button" aria-pressed={metric === "total"} onClick={() => setView({ ...view, metric: "total" })}>出现次数</button>
+          <button type="button" aria-pressed={metric === "sections"} onClick={() => setView({ ...view, metric: "sections" })}>
+            {scope === "full" ? "出现段数" : "出现节数"}
+          </button>
+        </div>
+        <div className="ink-choices" role="group" aria-label="显示高频词数量">
+          <span>前</span>
+          {WORD_COUNTS.map((n) => (
+            <button key={n} type="button" onClick={() => setView({ ...view, maxWords: n })} aria-pressed={maxWords === n}>{n}</button>
+          ))}
+          <span>项</span>
+        </div>
       </div>
-
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="词频分布热图">
-        <table className="w-full text-xs border-collapse [&_td]:text-center [&_td]:py-2 [&_td]:px-1 [&_td]:font-mono [&_td[style]]:bg-[color-mix(in_srgb,var(--text-accent)_var(--i),transparent)] [&_td[data-hi]]:text-[var(--bg-primary)]">
-          <caption className="sr-only">高频词在《庄子》三十三篇中的出现段落数</caption>
+      <p className="heat-key" role="status">
+        {scope === "full" ? "全本" : "精读"}按{unit}数排列。仅计连续原字，简繁合计，不含异文与译注。
+        每行墨色按本词在各篇的最高值分深浅，留白为零。点词目查原段。
+      </p>
+      <div className="heat-jump ink-choices" role="group" aria-label="横移至篇组">
+        <small>横移至</small>
+        <button type="button" onClick={() => jump(0)}>内篇</button>
+        <button type="button" onClick={() => jump(7)}>外篇</button>
+        <button type="button" onClick={() => jump(22)}>杂篇</button>
+      </div>
+      <div className="heat-scroll" id="heat-scroll" {...region} tabIndex={0} role="region" aria-label="词频分布热图">
+        <table>
+          <caption className="sr-only">《庄子》{scope === "full" ? "全本" : "精读"}三十三篇中的出现{unit}数</caption>
           <thead>
             <tr>
-              <th scope="col" className="text-left py-2 pr-3 font-medium text-[var(--text-secondary)] sticky left-0 bg-[var(--bg-primary)] z-10">词</th>
-              <th scope="col" className="text-center py-2 px-1 font-medium text-[var(--text-secondary)]">总计</th>
+              <th scope="col">词目</th><th scope="col">总{unit}数</th>
               {chapters.map((ch) => (
-                <th key={ch.id} scope="col" className="text-center py-2 px-1 font-medium text-[var(--text-secondary)]" title={ch.title}>
-                  <abbr title={ch.title} className="no-underline">{ch.short}</abbr>
-                </th>
+                <th key={ch} scope="col"><span>{ch}</span></th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, maxWords).map((w) => {
-              const max = Math.max(...w.perChapter, 1);
+            {ordered.map((w) => {
+              const max = Math.max(...w.cells, 1);
               return (
-                <tr key={w.word} className="border-t border-[var(--border-light)]">
-                  <th scope="row" className="text-left py-2 pr-3 font-medium text-[var(--text-primary)] sticky left-0 bg-[var(--bg-primary)]">{w.word}</th>
-                  <td className="text-[var(--text-accent)]">{w.count}</td>
-                  {w.perChapter.map((val, i) => {
+                <tr key={w.word}>
+                  <th scope="row"><Link href={frequencyHref(w.word, scope)} prefetch={false}>{w.word}</Link></th>
+                  <td>{w.count}</td>
+                  {w.cells.map((val, i) => {
                     if (val === 0) return <td key={i} />;
-                    const intensity = Math.min(0.1 + (val / max) * 0.7, 0.8);
+                    const intensity = val / max;
                     return (
                       <td
                         key={i}
                         data-hi={intensity > 0.5 ? "" : undefined}
-                        style={{ "--i": `${Math.round(intensity * 100)}%` } as React.CSSProperties}
+                        style={{ "--i": `${Math.round(intensity > .5 ? 62 + intensity * 38 : 6 + intensity * 45)}%` } as React.CSSProperties}
                       >
                         {val}
                       </td>

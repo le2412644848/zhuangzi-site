@@ -7,10 +7,12 @@ import Footer from "@/components/Footer";
 import Navigation from "@/components/Navigation";
 import ReadingProgress from "@/components/ReadingProgress";
 import ShortcutsHelp from "@/components/ShortcutsHelp";
+import StaticBlock from "@/components/StaticBlock";
 import StaticBlockPrefetch from "@/components/StaticBlockPrefetch";
 import SWRegister from "@/components/SWRegister";
 import { buildInlineReadingPrefsScript } from "@/lib/reading-prefs";
 import { canonicalUrl, OG_IMAGE, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
+import { jsonLdString, registerStaticBlocks } from "@/lib/static-html";
 import { buildInlineThemeScript, DEFAULT_THEME, themes } from "@/lib/theme";
 
 // 字体：系统字体栈 + 自托管分片宋体。@font-face 规则在 globals.css
@@ -25,7 +27,7 @@ export const metadata: Metadata = {
     default: SITE_TAGLINE,
   },
   description:
-    "庄子全文解读 — 内篇七篇、外篇十五篇、杂篇十一篇。原文、白话翻译与深度解读，包含概念知识图谱、词语索引、寓言故事、名句精选、地理地图和主题阅读路线。",
+    "庄子三十三篇全本原文与选段精读 — 内篇七篇、外篇十五篇、杂篇十一篇。核读异文、参看译注，循名句、寓言和主题路线读《庄子》。",
   keywords: [
     "庄子", "庄子全文", "逍遥游", "道家", "庄子解读", "庄子译文",
     "庄子寓言", "齐物论", "养生主", "秋水", "庄子哲学", "南华真经",
@@ -52,14 +54,14 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: SITE_TAGLINE,
     description:
-      "内篇精粹、外篇广博、杂篇绚烂。全文解读、白话翻译、概念图谱、词语索引。",
+      "《庄子》三十三篇全本原文与选段译注。核对异文、循典故读原文，在一问多篇中对读。",
     images: [{ ...OG_IMAGE, alt: SITE_TAGLINE }],
   },
   twitter: {
     card: "summary_large_image",
     title: SITE_TAGLINE,
     description:
-      "内篇精粹、外篇广博、杂篇绚烂。全文解读、白话翻译、概念图谱、词语索引。",
+      "《庄子》三十三篇全本原文与选段译注。核对异文、循典故读原文，在一问多篇中对读。",
     images: [OG_IMAGE.url],
   },
   // ⚠️ 这里**不能**设置 alternates.canonical。
@@ -99,7 +101,7 @@ const siteJsonLd = {
       alternateName: "庄子数位典藏",
       url: canonicalUrl("/"),
       description:
-        "庄子全文解读 — 内篇七篇、外篇十五篇、杂篇十一篇。原文、白话翻译与深度解读。",
+        "庄子三十三篇全本原文与选段精读 — 阅读原文、异文与节选译注。",
       inLanguage: "zh-Hans",
       publisher: { "@id": `${SITE_URL}/#organization` },
       potentialAction: {
@@ -124,7 +126,6 @@ const siteJsonLd = {
       name: "庄子",
       alternateName: ["南华真经", "莊子"],
       inLanguage: "zh-Hant",
-      numberOfPages: 33,
       bookEdition: "今本三十三篇（内篇七、外篇十五、杂篇十一）",
       author: {
         "@type": "Person",
@@ -146,6 +147,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // 根布局不会在站内换页时重新载入；首帧脚本和站点 JSON-LD 仅需随 HTML 直出。
+  registerStaticBlocks("site", {
+    prefs: `${buildInlineThemeScript()};${buildInlineReadingPrefsScript()}`,
+    ld: jsonLdString(siteJsonLd),
+  });
   return (
     <html
       lang="zh-Hans"
@@ -154,20 +160,8 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* Cloudflare Web Analytics — replace token to enable */}
-        {/* <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "YOUR_TOKEN"}'></script> */}
-
-        {/* 首帧前同步执行：① 主题（写 <html data-theme>，调色板在 globals.css）
-            ② 阅读排版偏好（字号/行距/版心/夹注），避免水合后整体重排。
-            两段都只含构建期常量；每页要付两次（<script> + RSC），务必保持精简 */}
-        <script
-          dangerouslySetInnerHTML={{ __html: buildInlineThemeScript() + ";" + buildInlineReadingPrefsScript() }}
-        />
-
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
-        />
+        <StaticBlock src="site" id="prefs" as="script" ssrOnly />
+        <StaticBlock src="site" id="ld" as="script" type="application/ld+json" ssrOnly />
       </head>
       <body className="min-h-full flex flex-col font-serif">
         <a
@@ -188,8 +182,8 @@ export default function RootLayout({
         {/* min-h：主体至少占满导航以下的一屏，页脚初始必在首屏之外。
             否则短页面（/search 等客户端渲染页）水合后内容长高，会把已在
             视口内的页脚顶下去 —— Lighthouse 实测 /search CLS 0.089 全部来自页脚。 */}
-        <main id="main-content" tabIndex={-1} className="flex-1 min-h-[calc(100svh-3.5rem)] outline-none">{children}</main>
-        <Footer />
+        <main id="main-content" tabIndex={-1} className="flex-1 min-h-[calc(100svh-var(--nav-height))] outline-none">{children}</main>
+        <Footer year={new Date().getFullYear()} />
         <ChatFab />
         <ShortcutsHelp />
         <SWRegister />
